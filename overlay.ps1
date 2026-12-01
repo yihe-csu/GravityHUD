@@ -189,9 +189,9 @@ $script:I18N = @{
         sessLbl = "最近会话"; sparkLbl = "近7日脉冲"; syncing = "刷新中"
         fmtSessions = "共 {0} 会话"; fmtEstTotal = "累计折合 {0}（按 API 均价）"; fmtSaved = "缓存省 {0}"
         fmtFooter = "5h 刷新 {0} · 周更新 {1} · 点数字切口径 · 左键拖动"; errPrefix = "提示："
-        mRefresh = "立即刷新额度"; mView = "切换显示口径（累计/今日/今日¥/累计¥/会话）"
+        mRefresh = "立即刷新额度"; mView = "显示口径"; mViewTotal = "累计 Token"; mViewToday = "今日 Token"; mViewCostToday = "今日花费 (¥)"; mViewCostTotal = "累计花费 (¥)"; mViewSession = "当前会话"
         mLang = "语言 / Language"; mTheme = "外观主题"; mThemeAuto = "自动跟随系统"; mThemeLight = "白玉浅色"; mThemeDark = "暗黑曜石"
-        mNotify = "额度提醒（<15% / 重置回满）"; mStartup = "开机自动启动"
+        mNotify = "额度提醒"; mStartup = "开机自动启动"
         mReset = "还原默认位置"; mExit = "退出悬浮条"
         alertLowTitle = "Antigravity 5h 额度偏低"; alertLowBody = "当前剩余 {0}%（将于 {1} 后重置），建议放缓节奏或准备切换。"
         alertFullTitle = "Antigravity 5h 额度已回满"; alertFullBody = "当前 5h 额度已重置恢复至 100%，可以继续全速开发！"
@@ -204,9 +204,9 @@ $script:I18N = @{
         sessLbl = "最近對話"; sparkLbl = "近7日脈衝"; syncing = "同步中"
         fmtSessions = "共 {0} 對話"; fmtEstTotal = "累計折合 {0}（按 API 均價）"; fmtSaved = "快取省 {0}"
         fmtFooter = "5h 刷新 {0} · 週更新 {1} · 點數字切口徑 · 左鍵拖曳"; errPrefix = "提示："
-        mRefresh = "立即刷新額度"; mView = "切換顯示口徑（累計/今日/今日NT$/累計NT$/對話）"
+        mRefresh = "立即刷新額度"; mView = "顯示口徑"; mViewTotal = "累計 Token"; mViewToday = "今日 Token"; mViewCostToday = "今日花費 (NT$)"; mViewCostTotal = "累計花費 (NT$)"; mViewSession = "目前對話"
         mLang = "語言 / Language"; mTheme = "外觀主題"; mThemeAuto = "自動跟隨系統"; mThemeLight = "白玉淺色"; mThemeDark = "暗黑曜石"
-        mNotify = "額度提醒（<15% / 重置回滿）"; mStartup = "開機自動啟動"
+        mNotify = "額度提醒"; mStartup = "開機自動啟動"
         mReset = "還原預設位置"; mExit = "結束懸浮條"
         alertLowTitle = "Antigravity 5h 額度偏低"; alertLowBody = "目前剩餘 {0}%（將於 {1} 後重置）。"
         alertFullTitle = "Antigravity 5h 額度已回滿"; alertFullBody = "目前 5h 額度已重置恢復至 100%，可以繼續開發！"
@@ -219,9 +219,9 @@ $script:I18N = @{
         sessLbl = "Latest Session"; sparkLbl = "7d Pulse"; syncing = "Syncing"
         fmtSessions = "{0} chats"; fmtEstTotal = "Est. Total {0} (API avg)"; fmtSaved = "Saved {0}"
         fmtFooter = "5h {0} · Wk {1} · Click metric to switch · Drag to move"; errPrefix = "Note: "
-        mRefresh = "Refresh Quota Now"; mView = "Switch View (Total / Today / $ / Session)"
-        mLang = "Language / 语言"; mTheme = "Theme"; mThemeAuto = "Auto (Follow Windows)"; mThemeLight = "White-Jade Light"; mThemeDark = "Obsidian Dark"
-        mNotify = "Quota Alerts (<15% / 100%)"; mStartup = "Start with Windows"
+        mRefresh = "Refresh Quota"; mView = "Display Mode"; mViewTotal = "Total Tokens"; mViewToday = "Today Tokens"; mViewCostToday = "Today Spend ($)"; mViewCostTotal = "Total Spend ($)"; mViewSession = "Latest Session"
+        mLang = "Language / 语言"; mTheme = "Theme"; mThemeAuto = "Auto (System)"; mThemeLight = "White-Jade Light"; mThemeDark = "Obsidian Dark"
+        mNotify = "Quota Alerts"; mStartup = "Start with Windows"
         mReset = "Reset Position"; mExit = "Exit Overlay"
         alertLowTitle = "Antigravity 5h Quota Low"; alertLowBody = "{0}% remaining (resets in {1})."
         alertFullTitle = "Antigravity 5h Quota Refilled"; alertFullBody = "Your 5h quota is back to 100% — ready to go!"
@@ -234,9 +234,9 @@ $script:I18N = @{
         sessLbl = "Latest Session"; sparkLbl = "7d Pulse"; syncing = "Syncing"
         fmtSessions = "{0} chats"; fmtEstTotal = "Est. Total {0} (API avg)"; fmtSaved = "Saved {0}"
         fmtFooter = "5h {0} · Wk {1} · Click metric to switch · Drag to move"; errPrefix = "Note: "
-        mRefresh = "Refresh Quota Now"; mView = "Switch View (Total / Today / € / Session)"
-        mLang = "Language / 语言"; mTheme = "Theme"; mThemeAuto = "Auto (Follow Windows)"; mThemeLight = "White-Jade Light"; mThemeDark = "Obsidian Dark"
-        mNotify = "Quota Alerts (<15% / 100%)"; mStartup = "Start with Windows"
+        mRefresh = "Refresh Quota"; mView = "Display Mode"; mViewTotal = "Total Tokens"; mViewToday = "Today Tokens"; mViewCostToday = "Today Spend (€)"; mViewCostTotal = "Total Spend (€)"; mViewSession = "Latest Session"
+        mLang = "Language / 语言"; mTheme = "Theme"; mThemeAuto = "Auto (System)"; mThemeLight = "White-Jade Light"; mThemeDark = "Obsidian Dark"
+        mNotify = "Quota Alerts"; mStartup = "Start with Windows"
         mReset = "Reset Position"; mExit = "Exit Overlay"
         alertLowTitle = "Antigravity 5h Quota Low"; alertLowBody = "{0}% remaining (resets in {1})."
         alertFullTitle = "Antigravity 5h Quota Refilled"; alertFullBody = "Your 5h quota is back to 100% — ready to go!"
@@ -249,9 +249,9 @@ $script:I18N = @{
         sessLbl = "直近セッション"; sparkLbl = "7日間パルス"; syncing = "更新中"
         fmtSessions = "全 {0} 件"; fmtEstTotal = "累計換算 {0}（API目安）"; fmtSaved = "節約 {0}"
         fmtFooter = "5h更新 {0} · 週更新 {1} · クリックで切替 · ドラッグ移動"; errPrefix = "ヒント: "
-        mRefresh = "今すぐ更新"; mView = "表示切替（累計/今日/今日¥/累計¥/会話）"
-        mLang = "言語 / Language"; mTheme = "テーマ"; mThemeAuto = "システム設定に従う"; mThemeLight = "ライト"; mThemeDark = "ダーク"
-        mNotify = "残量アラート（<15% / 100%回復）"; mStartup = "Windows 起動時に自動実行"
+        mRefresh = "今すぐ更新"; mView = "表示モード"; mViewTotal = "累計トークン"; mViewToday = "今日トークン"; mViewCostToday = "今日の換算 (¥)"; mViewCostTotal = "累計換算 (¥)"; mViewSession = "直近セッション"
+        mLang = "言語 / Language"; mTheme = "テーマ"; mThemeAuto = "システムに従う"; mThemeLight = "ライト"; mThemeDark = "ダーク"
+        mNotify = "残量アラート"; mStartup = "Windows 起動時に実行"
         mReset = "位置をリセット"; mExit = "オーバーレイを終了"
         alertLowTitle = "Antigravity 5h 残量低下"; alertLowBody = "残り {0}%（{1} 後にリセット）。"
         alertFullTitle = "Antigravity 5h 残量が回復"; alertFullBody = "5h 使用枠が 100% にリセットされました！"
@@ -264,9 +264,9 @@ $script:I18N = @{
         sessLbl = "최근 세션"; sparkLbl = "7일 펄스"; syncing = "동기화"
         fmtSessions = "총 {0}개"; fmtEstTotal = "누적 환산 {0} (API 기준)"; fmtSaved = "절감 {0}"
         fmtFooter = "5h {0} · 주간 {1} · 클릭해 전환 · 드래그 이동"; errPrefix = "알림: "
-        mRefresh = "지금 새로고침"; mView = "표시 전환 (누적/오늘/오늘₩/누적₩/세션)"
-        mLang = "언어 / Language"; mTheme = "테마"; mThemeAuto = "시스템 설정 따름"; mThemeLight = "라이트"; mThemeDark = "다크"
-        mNotify = "할당량 알림 (<15% / 100% 복구)"; mStartup = "Windows 시작 시 자동 실행"
+        mRefresh = "지금 새로고침"; mView = "표시 모드"; mViewTotal = "누적 토큰"; mViewToday = "오늘 토큰"; mViewCostToday = "오늘 환산 (₩)"; mViewCostTotal = "누적 환산 (₩)"; mViewSession = "최근 세션"
+        mLang = "언어 / Language"; mTheme = "테마"; mThemeAuto = "시스템 설정"; mThemeLight = "라이트"; mThemeDark = "다크"
+        mNotify = "할당량 알림"; mStartup = "Windows 시작 시 실행"
         mReset = "위치 초기화"; mExit = "오버레이 종료"
         alertLowTitle = "Antigravity 5h 할당량 부족"; alertLowBody = "잔여 {0}% ({1} 후 초기화)."
         alertFullTitle = "Antigravity 5h 할당량 복구됨"; alertFullBody = "5h 할당량이 100%로 초기화되었습니다!"
@@ -296,9 +296,160 @@ function Get-L {
         TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType">
     <Window.ContextMenu>
-        <ContextMenu x:Name="CtxMenu">
+        <ContextMenu x:Name="CtxMenu" HasDropShadow="False" Background="Transparent" BorderThickness="0" Padding="0">
+            <ContextMenu.Resources>
+                <SolidColorBrush x:Key="MenuBgBrush" Color="#F7FFFFFF" />
+                <SolidColorBrush x:Key="MenuBorderBrush" Color="#D8E2EE" />
+                <SolidColorBrush x:Key="MenuFgBrush" Color="#0F172A" />
+                <SolidColorBrush x:Key="MenuMutedBrush" Color="#94A3B8" />
+                <SolidColorBrush x:Key="MenuHoverBgBrush" Color="#EEF3F8" />
+                <SolidColorBrush x:Key="MenuSepBrush" Color="#EAEFF5" />
+                <SolidColorBrush x:Key="MenuCheckBrush" Color="#059669" />
+                <SolidColorBrush x:Key="MenuDangerFgBrush" Color="#DC2626" />
+                <SolidColorBrush x:Key="MenuDangerHoverBgBrush" Color="#FEF2F2" />
+
+                <Style TargetType="ContextMenu">
+                    <Setter Property="HasDropShadow" Value="False" />
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ContextMenu">
+                                <Border CornerRadius="10"
+                                        Background="{DynamicResource MenuBgBrush}"
+                                        BorderBrush="{DynamicResource MenuBorderBrush}"
+                                        BorderThickness="1"
+                                        Padding="5"
+                                        Margin="6,4,10,12"
+                                        MinWidth="168">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#0F172A" Opacity="0.18" BlurRadius="16" ShadowDepth="4" Direction="270" />
+                                    </Border.Effect>
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+
+                <Style TargetType="Separator">
+                    <Setter Property="Height" Value="1" />
+                    <Setter Property="Margin" Value="8,4,8,4" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Separator">
+                                <Border Height="1" Background="{DynamicResource MenuSepBrush}" SnapsToDevicePixels="True" />
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+
+                <Style TargetType="MenuItem">
+                    <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
+                    <Setter Property="FontSize" Value="12" />
+                    <Setter Property="Foreground" Value="{DynamicResource MenuFgBrush}" />
+                    <Setter Property="Cursor" Value="Hand" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="MenuItem">
+                                <Grid>
+                                    <Border x:Name="ItemBg" CornerRadius="6" Background="Transparent" Padding="8,5.5,10,5.5" Margin="0,0.5">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="16" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="CheckMark" Grid.Column="0" Text="&#x2713;"
+                                                       FontFamily="Segoe UI" FontSize="11.5" FontWeight="Bold"
+                                                       Foreground="{DynamicResource MenuCheckBrush}"
+                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                       Visibility="Collapsed" />
+                                            <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
+                                                              VerticalAlignment="Center" Margin="2,0,12,0" />
+                                            <TextBlock x:Name="SubArrow" Grid.Column="2" Text="&#x203A;"
+                                                       FontFamily="Segoe UI" FontSize="14" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource MenuMutedBrush}"
+                                                       VerticalAlignment="Center" Margin="4,-1,0,0"
+                                                       Visibility="Collapsed" />
+                                        </Grid>
+                                    </Border>
+                                    <Popup x:Name="PART_Popup"
+                                           Placement="Right"
+                                           HorizontalOffset="-4"
+                                           VerticalOffset="-5"
+                                           IsOpen="{TemplateBinding IsSubmenuOpen}"
+                                           AllowsTransparency="True"
+                                           Focusable="False"
+                                           PopupAnimation="Fade">
+                                        <Border CornerRadius="10"
+                                                Background="{DynamicResource MenuBgBrush}"
+                                                BorderBrush="{DynamicResource MenuBorderBrush}"
+                                                BorderThickness="1"
+                                                Padding="5"
+                                                Margin="4,4,10,12"
+                                                MinWidth="156">
+                                            <Border.Effect>
+                                                <DropShadowEffect Color="#0F172A" Opacity="0.18" BlurRadius="16" ShadowDepth="4" Direction="270" />
+                                            </Border.Effect>
+                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                        </Border>
+                                    </Popup>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <Trigger Property="Role" Value="SubmenuHeader">
+                                        <Setter TargetName="SubArrow" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <Trigger Property="IsHighlighted" Value="True">
+                                        <Setter TargetName="ItemBg" Property="Background" Value="{DynamicResource MenuHoverBgBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+
+                <Style x:Key="DangerMenuItem" TargetType="MenuItem">
+                    <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
+                    <Setter Property="FontSize" Value="12" />
+                    <Setter Property="Foreground" Value="{DynamicResource MenuDangerFgBrush}" />
+                    <Setter Property="Cursor" Value="Hand" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="MenuItem">
+                                <Border x:Name="ItemBg" CornerRadius="6" Background="Transparent" Padding="8,5.5,10,5.5" Margin="0,0.5">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="16" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
+                                                          VerticalAlignment="Center" Margin="2,0,8,0" />
+                                    </Grid>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsHighlighted" Value="True">
+                                        <Setter TargetName="ItemBg" Property="Background" Value="{DynamicResource MenuDangerHoverBgBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ContextMenu.Resources>
+
             <MenuItem x:Name="MenuRefresh" Header="立即刷新额度" />
-            <MenuItem x:Name="MenuTokenView" Header="切换显示口径" />
+            <MenuItem x:Name="MenuTokenView" Header="显示口径">
+                <MenuItem x:Name="ViewTotal" Header="累计 Token" IsCheckable="True" />
+                <MenuItem x:Name="ViewToday" Header="今日 Token" IsCheckable="True" />
+                <MenuItem x:Name="ViewCostToday" Header="今日花费 (¥)" IsCheckable="True" />
+                <MenuItem x:Name="ViewCostTotal" Header="累计花费 (¥)" IsCheckable="True" />
+                <MenuItem x:Name="ViewSession" Header="当前会话" IsCheckable="True" />
+            </MenuItem>
             <MenuItem x:Name="MenuLang" Header="语言 / Language">
                 <MenuItem x:Name="LangZhCN" Header="简体中文 (CNY ¥)" IsCheckable="True" />
                 <MenuItem x:Name="LangZhTW" Header="繁體中文 (TWD NT$)" IsCheckable="True" />
@@ -313,11 +464,11 @@ function Get-L {
                 <MenuItem x:Name="ThemeDark" Header="暗黑曜石" IsCheckable="True" />
             </MenuItem>
             <Separator />
-            <MenuItem x:Name="MenuNotify" Header="额度提醒（&lt;15% / 重置回满）" IsCheckable="True" />
+            <MenuItem x:Name="MenuNotify" Header="额度提醒" IsCheckable="True" />
             <MenuItem x:Name="MenuStartup" Header="开机自动启动" IsCheckable="True" />
             <MenuItem x:Name="MenuResetPos" Header="还原默认位置" />
             <Separator />
-            <MenuItem x:Name="MenuExit" Header="退出悬浮条" />
+            <MenuItem x:Name="MenuExit" Header="退出悬浮条" Style="{StaticResource DangerMenuItem}" />
         </ContextMenu>
     </Window.ContextMenu>
 
@@ -743,8 +894,16 @@ $pool2Bar       = $window.FindName("Pool2Bar")
 $pool2PaceTick  = $window.FindName("Pool2PaceTick")
 $pool2Pct       = $window.FindName("Pool2Pct")
 $pool2Reset     = $window.FindName("Pool2Reset")
+$ctxMenu        = $window.FindName("CtxMenu")
 $menuRefresh    = $window.FindName("MenuRefresh")
 $menuTokenView  = $window.FindName("MenuTokenView")
+$viewMenuMap    = @{
+    "total"     = $window.FindName("ViewTotal")
+    "today"     = $window.FindName("ViewToday")
+    "costToday" = $window.FindName("ViewCostToday")
+    "costTotal" = $window.FindName("ViewCostTotal")
+    "session"   = $window.FindName("ViewSession")
+}
 $menuLang       = $window.FindName("MenuLang")
 $langMenuMap    = @{
     "zh-CN" = $window.FindName("LangZhCN")
@@ -1258,12 +1417,24 @@ function Check-QuotaAlerts($fh) {
     $script:lastFiveHourPct = $pct
 }
 
+function Sync-ViewMenuChecks {
+    foreach ($vk in $viewMenuMap.Keys) {
+        $viewMenuMap[$vk].IsChecked = ($vk -eq $cfg.tokenView)
+    }
+}
+
 function Apply-Language([string]$langCode) {
     if ($langCode -in $script:ValidLangs) { $cfg.lang = $langCode }
     $l = Get-L
 
     $menuRefresh.Header   = $l.mRefresh
     $menuTokenView.Header = $l.mView
+    $viewMenuMap["total"].Header     = $l.mViewTotal
+    $viewMenuMap["today"].Header     = $l.mViewToday
+    $viewMenuMap["costToday"].Header = $l.mViewCostToday
+    $viewMenuMap["costTotal"].Header = $l.mViewCostTotal
+    $viewMenuMap["session"].Header   = $l.mViewSession
+    Sync-ViewMenuChecks
     $menuLang.Header      = $l.mLang
     $menuTheme.Header     = $l.mTheme
     $themeMenuMap["auto"].Header  = $l.mThemeAuto
@@ -1349,6 +1520,15 @@ function Apply-Theme([string]$themeName) {
         $deltaBadge.Background = New-Brush "#E6064E3B"
         $deltaBadge.BorderBrush = New-Brush "#10B981"
         $deltaTxt.Foreground = New-Brush "#6EE7B7"
+        $ctxMenu.Resources["MenuBgBrush"]            = New-Brush "#F51C1C22"
+        $ctxMenu.Resources["MenuBorderBrush"]        = New-Brush "#3F3F46"
+        $ctxMenu.Resources["MenuFgBrush"]            = New-Brush "#F4F4F5"
+        $ctxMenu.Resources["MenuMutedBrush"]         = New-Brush "#71717A"
+        $ctxMenu.Resources["MenuHoverBgBrush"]       = New-Brush "#2E2E36"
+        $ctxMenu.Resources["MenuSepBrush"]           = New-Brush "#2E2E36"
+        $ctxMenu.Resources["MenuCheckBrush"]         = New-Brush "#34D399"
+        $ctxMenu.Resources["MenuDangerFgBrush"]      = New-Brush "#F87171"
+        $ctxMenu.Resources["MenuDangerHoverBgBrush"] = New-Brush "#3B181C"
     } else {
         $bg = New-Object System.Windows.Media.LinearGradientBrush
         $bg.StartPoint = New-Object System.Windows.Point(0, 0)
@@ -1397,6 +1577,15 @@ function Apply-Theme([string]$themeName) {
         $deltaBadge.Background = New-Brush "#F0ECFDF5"
         $deltaBadge.BorderBrush = New-Brush "#A7F3D0"
         $deltaTxt.Foreground = New-Brush "#059669"
+        $ctxMenu.Resources["MenuBgBrush"]            = New-Brush "#F7FFFFFF"
+        $ctxMenu.Resources["MenuBorderBrush"]        = New-Brush "#D8E2EE"
+        $ctxMenu.Resources["MenuFgBrush"]            = New-Brush "#0F172A"
+        $ctxMenu.Resources["MenuMutedBrush"]         = New-Brush "#94A3B8"
+        $ctxMenu.Resources["MenuHoverBgBrush"]       = New-Brush "#EEF3F8"
+        $ctxMenu.Resources["MenuSepBrush"]           = New-Brush "#EAEFF5"
+        $ctxMenu.Resources["MenuCheckBrush"]         = New-Brush "#059669"
+        $ctxMenu.Resources["MenuDangerFgBrush"]      = New-Brush "#DC2626"
+        $ctxMenu.Resources["MenuDangerHoverBgBrush"] = New-Brush "#FEF2F2"
     }
 }
 
@@ -1437,6 +1626,7 @@ function Switch-TokenView {
     $order = @("total", "today", "costToday", "costTotal", "session")
     $idx = [Array]::IndexOf($order, $cfg.tokenView)
     $cfg.tokenView = $order[($idx + 1) % $order.Count]
+    Sync-ViewMenuChecks
     Save-OverlayConfig
     if ($null -ne $script:lastData) {
         Render-TokenDisplay $script:lastData -Animate
@@ -1775,7 +1965,19 @@ function Apply-StateJson([string]$jsonText) {
 
 # Context menu actions
 $menuRefresh.Add_Click({ Start-DataFetch -Force })
-$menuTokenView.Add_Click({ Switch-TokenView })
+foreach ($vKey in @($viewMenuMap.Keys)) {
+    $vmi = $viewMenuMap[$vKey]
+    $vmi.Tag = $vKey
+    $vmi.Add_Click({
+        param($sender, $e)
+        $cfg.tokenView = [string]$sender.Tag
+        Sync-ViewMenuChecks
+        Save-OverlayConfig
+        if ($null -ne $script:lastData) {
+            Render-TokenDisplay $script:lastData -Animate
+        }
+    })
+}
 foreach ($langKey in @($langMenuMap.Keys)) {
     $mi = $langMenuMap[$langKey]
     $mi.Tag = $langKey

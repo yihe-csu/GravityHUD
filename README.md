@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.png" alt="GravityHUD Logo" width="108" />
+
 # GravityHUD
 
 **A lightweight, zero-dependency Windows title-bar HUD for Google Antigravity.**  
@@ -213,6 +215,7 @@ All preferences are saved locally in `overlay-config.json` (git-ignored). Copy `
 ```text
 GravityHUD/
 ├── docs/
+│   ├── logo.png                 # GravityHUD transparent 512×512 app icon
 │   ├── overview-light.png       # Full light theme showcase (pill + delta + popover)
 │   ├── overview-dark.png        # Full dark theme showcase (pill + popover)
 │   ├── pill-light.png           # Compact title-bar pill (light)
