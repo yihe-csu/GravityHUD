@@ -4,9 +4,12 @@
 
 # GravityHUD
 
-**A lightweight, zero-dependency Windows title-bar HUD for Google Antigravity.**  
+**A lightweight, zero-dependency, zero-injection Windows title-bar HUD for Google Antigravity.**  
 Live `5h` / `Weekly` quota tracking, **Codex Ultra-inspired Violet Stardust Live Run Mode** with clickable Cumulative Climb ↔ QRS ECG waveforms, auto-peek Settlement Receipts, time-pacing markers, spring-physics popovers, 6-language & 6-currency localization, and automatic Windows theme sync — natively docked to your Antigravity window.
 
+**English** | [简体中文](README_ZH.md)
+
+![Version](https://img.shields.io/badge/Version-v1.2-6366F1?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=flat-square&logo=windows)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B%20WPF-5391FE?style=flat-square&logo=powershell)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs)
@@ -14,6 +17,10 @@ Live `5h` / `Weekly` quota tracking, **Codex Ultra-inspired Violet Stardust Live
 ![Live Run HUD](https://img.shields.io/badge/Live%20Run-Ultra%20Stardust%20%2B%20ECG-8B5CF6?style=flat-square)
 ![i18n](https://img.shields.io/badge/Locales-6%20Languages%20%26%20Currencies-0EA5E9?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)
+
+<br />
+
+[Core Capabilities](#core-capabilities) · [Visual Walkthrough](#visual-ui-walkthrough) · [Architecture](#architecture--zero-flash-data-flow) · [Quick Start](#quick-start) · [Configuration](#configuration-proxy--custom-pricing) · [FAQ](#faq--troubleshooting) · [Privacy](#zero-injection-boundary--privacy)
 
 <br />
 
@@ -34,9 +41,19 @@ Live `5h` / `Weekly` quota tracking, **Codex Ultra-inspired Violet Stardust Live
 
 ---
 
-## Why GravityHUD?
+## Core Capabilities
 
-During long agentic coding sessions in **Google Antigravity**, `5h` rolling quotas, `Weekly` pools, and real-time token burn rates are easy to lose sight of until you hit a rate limit. **GravityHUD** docks a native WPF glass pill directly onto Antigravity's title bar so you can read your pace, remaining quota, and estimated API-equivalent spend at a glance — **with zero external plugins, zero build step, zero focus stealing, and zero background console flashing.**
+During long agentic coding sessions in **Google Antigravity**, `5h` rolling quotas, `Weekly` pools, and live turn burn rates are easy to lose sight of until you hit a rate limit. **GravityHUD** (`v1.2`) docks a native WPF glass pill directly onto Antigravity's title bar — with **zero app patching, zero CDP debugging ports, zero DOM injection, zero external plugins, and zero build step**.
+
+| Capability | What It Does |
+| :--- | :--- |
+| **Zero-Injection Native Docking** | Attaches to Antigravity's title bar via pure Win32 window ownership (`GWL_HWNDPARENT` + `WS_EX_NOACTIVATE`). Never patches app binaries, never opens CDP ports, never touches `state.vscdb`, and never steals focus. |
+| **Ultra Stardust Live Run Mode** | Automatically morphs into a violet glass pill with `1px` specular top highlight and 18 parallax drifting stardust micro-streaks while a turn is running, with smooth count-up token & spend tweening. |
+| **Dual Clickable 20fps Waveform** | Click the live waveform anytime to switch between **Cumulative Climb** (total turn ramp) and **QRS ECG Pulse** (real-time step spikes) with instant corner mode feedback. |
+| **Auto-Peek Settlement Receipt** | Multi-step turns (`≥ 2` steps) pop a translucent `5s` settlement receipt (`BackEase` spring physics) with frozen waveform replay, peak step tokens, cache hit savings, and an **amber-gold `0.2x` hover slow-mo countdown bar**. |
+| **Dual-Pool Quota & Pace Ticks** | Tracks both **Gemini** and **Claude / GPT** `5h` & `Weekly` pools with `1.5×9px` time-pacing markers — instantly showing whether you are burning ahead of the reset window. |
+| **Interactive Spring Popover** | Hover the pill for bidirectional radial-scaling Donut ↔ Legend breakdown, floating 7-day sparkline callouts, exact local reset clocks, and API-equivalent cost vs. prompt-cache savings. |
+| **6 Languages & 6 Currencies** | `0ms` live switching across `zh-CN`, `zh-TW`, `en-US`, `en-EU`, `ja-JP`, and `ko-KR` with native token units (`K/M/B` ↔ `万/亿`), currency conversion, and automatic Windows Light/Dark theme sync. |
 
 ---
 
@@ -136,7 +153,7 @@ Hovering over the default pill opens an interactive WPF `Popup` with **`BackEase
 
 ### 5. Right-Click Menu & 6-Locale i18n
 
-Right-click anywhere on the pill for instant controls — including **0ms live switching** across 6 languages & currencies, `Auto / Light / Dark` theme sync, `<15% / 100%` quota alerts, and one-click Windows startup:
+Right-click anywhere on the pill for instant controls — including **0ms live switching** across 6 languages & currencies, `Auto / Light / Dark` theme sync, `Live Run Mode`, `<15% / 100%` quota alerts, and one-click Windows startup:
 
 <p align="center">
   <img src="docs/context-menu-i18n.png" alt="Right-Click Context Menu with 6-Language Submenu" width="480" /><br />
@@ -158,19 +175,19 @@ Right-click anywhere on the pill for instant controls — including **0ms live s
 
 ## Architecture & Zero-Flash Data Flow
 
-GravityHUD requires **no third-party Antigravity plugins**. It queries `5h` quota directly from Antigravity's local Language Server via native Node `fetch`, and only invokes `agy.exe` rarely for `Weekly` quota:
+GravityHUD requires **no third-party Antigravity plugins**. It queries `5h` quota and live turn run-state directly from Antigravity's local Language Server via native Node `fetch`, and only invokes `agy.exe` rarely for `Weekly` quota:
 
 ```mermaid
 flowchart LR
-    A["overlay.ps1\n(WPF UI · STA Thread)"] -->|"Zero-process check\nevery 3s (FileInfo)"| B["transcript.jsonl\nChanged or 8m idle?"]
+    A["overlay.ps1\n(WPF UI · STA Thread)"] -->|"Zero-process check\n0.75s running / 3s idle"| B["transcript.jsonl\nChanged or 8m idle?"]
     B -->|"Yes"| C["fetch-state.mjs\n(Hidden Node Worker)"]
-    C -->|"1. Incremental scan\n(token-cache.json)"| D["Tokens · 7d Sparkline\nRaw USD Costs"]
-    C -->|"2. Built-in Local RPC\n(Zero plugin, zero flash)"| E["Antigravity LS\n→ 5h Live Quota"]
+    C -->|"1. Incremental scan\n(token-cache.json)"| D["Tokens · 7d Sparkline\nTurn Metrics & USD Costs"]
+    C -->|"2. Built-in Local RPC\n(Zero plugin, zero flash)"| E["Antigravity LS\n→ 5h Live Quota & Run State"]
     C -->|"3. Only on startup,\nevery 2h, or --force"| F["agy.exe -p /usage\n→ Weekly Quota"]
     D --> G["last-state.json\n& JSON stdout"]
     E --> G
     F --> G
-    G -->|"Instant i18n/FX &\nWPF Animations"| A
+    G -->|"Instant i18n/FX,\nUltra Stardust & ECG"| A
 ```
 
 ---
@@ -245,7 +262,64 @@ All preferences are saved locally in `overlay-config.json` (git-ignored). Copy `
 - **Custom Model Pricing**: Edit `"pricing"` (USD per 1M tokens); `fetch-state.mjs` automatically invalidates `token-cache.json` whenever pricing changes.
 - **Proxy Resolution Order** (for `agy.exe`): `AG_PULSE_PROXY` env → `HTTPS_PROXY` / `HTTP_PROXY` env → `"proxy"` in `overlay-config.json`. Localhost (`localhost,127.0.0.1,::1`) is always bypassed via `NO_PROXY`.
 
-> **Note**: Cost figures are informational API-equivalent estimates to make token usage intuitive and do not represent official Antigravity subscription billing.
+---
+
+## FAQ & Troubleshooting
+
+<details>
+<summary><b>Why is the Weekly quota timestamp older than the 5h quota?</b></summary>
+
+Antigravity's local Language Server RPC returns `5h` quota in real time (zero latency, zero console flash), but does **not** expose `Weekly` quota. `Weekly` quota is fetched via `agy.exe -p /usage` and cached for **2 hours** to avoid frequent CLI spawns. Right-click the pill → **Refresh Now** anytime to force an immediate `Weekly` refresh.
+</details>
+
+<details>
+<summary><b>Only 5h quota appears (Weekly is missing or timing out)?</b></summary>
+
+1. Confirm `agy.exe` is installed at `%LOCALAPPDATA%\agy\bin\agy.exe` (or in `PATH`) and signed in once.
+2. If your network requires a proxy to reach Google APIs, set `"proxy": "http://127.0.0.1:<port>"` in `overlay-config.json` (or export `AG_PULSE_PROXY` / `HTTPS_PROXY`).
+</details>
+
+<details>
+<summary><b>Why didn't the Settlement Receipt pop up after a quick 1-step reply?</b></summary>
+
+By design, to avoid visual noise on trivial Q&A turns, the Settlement Receipt only auto-peeks when a turn has **≥ 2 planner steps**. For 1-step turns, the pill still settles cleanly and you can hover the pill anytime to inspect details.
+</details>
+
+<details>
+<summary><b>Nothing happens when I double-click <code>start_overlay.vbs</code>?</b></summary>
+
+1. Verify `node -v` returns `v18+` in PowerShell.
+2. Make sure Google Antigravity is open (GravityHUD automatically hides itself when Antigravity is closed or minimized).
+3. If downloaded as a `.zip`, right-click `overlay.ps1` → **Properties** → check **Unblock** (or run `Unblock-File .\overlay.ps1`).
+</details>
+
+<details>
+<summary><b>How do I completely uninstall GravityHUD?</b></summary>
+
+GravityHUD never patches Antigravity or modifies the Windows Registry. Simply right-click the pill → uncheck **Start with Windows** → **Exit Overlay**, then delete the `GravityHUD` folder. Zero leftovers.
+</details>
+
+---
+
+## Changelog
+
+<details>
+<summary><b>v1.2 — Ultra Stardust Live Run Mode, Dual Waveform & Spring Physics (Current)</b></summary>
+
+- Added **Codex Ultra-inspired Violet Stardust** running background with `1px` top specular rim and 18 parallax drifting micro-streak particles with horizontal edge-fade masks.
+- Added clickable **20fps Dual Waveform** (`Cumulative Climb` ↔ `QRS ECG Pulse`) with smooth count-up token/spend tweening and corner mode-switch toast.
+- Added **Auto-Peek Settlement Receipt** (`≥ 2` steps, `5s` translucent peek) with **`0.2x` hover slow-mo countdown bar** (amber-gold shimmer) and `BackEase` spring open/close animations.
+- Added Linear/Raycast `1px` top specular glass rims across pill and popovers, bidirectional radial-scaling Donut ↔ Legend hover, and exact local reset-clock row hover.
+- Fixed theme switching during Work Mode so active Ultra running / settled palettes stay locked.
+</details>
+
+<details>
+<summary><b>v1.0 — Core Title-Bar HUD & Zero-Plugin Architecture</b></summary>
+
+- Native Win32 title-bar docking (`GWL_HWNDPARENT` + `WS_EX_NOACTIVATE`) with zero focus stealing.
+- Built-in local Language Server RPC for `5h` quota + incremental `transcript.jsonl` scanner + `agy.exe` `Weekly` quota cache.
+- Time-pacing hairline markers, radar pulse dot, zero-shift floating delta badge, interactive 7-day sparkline, Fluent dual-theme ContextMenu, and 6-language / 6-currency i18n.
+</details>
 
 ---
 
@@ -256,7 +330,7 @@ GravityHUD/
 ├── docs/
 │   ├── logo.png                 # GravityHUD transparent 512×512 app icon
 │   ├── overview-light.png       # Full light theme showcase (pill + delta + popover)
-│   ├── overview-dark.png        # Full dark theme showcase (pill + popover)
+│   ├── overview-dark.png        # Full dark theme showcase (pill + delta + popover)
 │   ├── pill-light.png           # Compact title-bar pill (light)
 │   ├── pill-dark.png            # Compact title-bar pill (dark)
 │   ├── pill-delta-pulse.png     # Live floating delta badge & radar pulse halo
@@ -277,16 +351,22 @@ GravityHUD/
 ├── overlay-config.example.json  # Configuration template (theme, lang, proxy, pricing)
 ├── .gitignore                   # Excludes local caches & personal config
 ├── LICENSE                      # MIT License
-└── README.md
+├── README.md                    # English documentation
+└── README_ZH.md                 # Simplified Chinese documentation
 ```
 
 ---
 
-## Privacy & Security
+## Zero-Injection Boundary & Privacy
 
+- **Zero Patching, Zero CDP, Zero DOM Injection**: Never unpacks or modifies Antigravity binaries, never enables Chrome DevTools debugging ports, never injects JS/CSS, and never reads or writes `state.vscdb`.
 - **100% Plain-Text Source**: Zero compiled binaries, zero obfuscation, zero npm packages to install.
 - **100% Local & Read-Only**: Reads `~/.gemini/antigravity/brain/*/transcript.jsonl` and local Language Server status strictly on your machine. Zero telemetry or external uploads.
 - **Safe Defaults**: `.gitignore` excludes `token-cache.json`, `last-state.json`, and `overlay-config.json` so personal paths, conversation IDs, and usage data are never committed.
+
+## Disclaimer
+
+GravityHUD is an independent, community-built open-source project and is **not affiliated with, endorsed by, or officially connected to Google or Google Antigravity**. All cost numbers displayed in the HUD are informational API-equivalent estimates computed from public token pricing and do not represent official subscription billing.
 
 ## License
 
