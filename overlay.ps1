@@ -1,0 +1,1966 @@
+﻿#Requires -Version 5.1
+Add-Type -AssemblyName PresentationFramework
+Add-Type -AssemblyName PresentationCore
+Add-Type -AssemblyName WindowsBase
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+# Replace any existing overlay instance so double-clicking start_overlay.vbs always reloads cleanly
+$selfPath = $MyInvocation.MyCommand.Path
+try {
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like "*$selfPath*" -and $_.CommandLine -notlike '*Win32_Process*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+} catch {}
+
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$fetchScript = Join-Path $scriptDir "fetch-state.mjs"
+$configPath = Join-Path $scriptDir "overlay-config.json"
+
+# Win32 interop for window tracking, DPI scaling, and owned-window Z-order attachment
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+
+public static class OverlayNative {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    public const int GWL_EXSTYLE = -20;
+    public const int GWL_HWNDPARENT = -8;
+    public const int WS_EX_TOOLWINDOW = 0x00000080;
+    public const int WS_EX_NOACTIVATE = 0x08000000;
+    public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")]
+    public static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    public static void SetOwner(IntPtr childHwnd, IntPtr ownerHwnd) {
+        if (IntPtr.Size == 8) {
+            SetWindowLongPtr64(childHwnd, GWL_HWNDPARENT, ownerHwnd);
+        } else {
+            SetWindowLong(childHwnd, GWL_HWNDPARENT, ownerHwnd.ToInt32());
+        }
+    }
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    public static bool TryGetFrameRect(IntPtr hWnd, out RECT rect) {
+        int hr = DwmGetWindowAttribute(hWnd, DWMWA_EXTENDED_FRAME_BOUNDS, out rect, Marshal.SizeOf(typeof(RECT)));
+        if (hr == 0 && (rect.Right > rect.Left) && (rect.Bottom > rect.Top)) {
+            return true;
+        }
+        return GetWindowRect(hWnd, out rect);
+    }
+
+    public static IntPtr FindAntigravityWindow() {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hWnd, lParam) => {
+            if (!IsWindowVisible(hWnd)) return true;
+            uint pid = 0;
+            GetWindowThreadProcessId(hWnd, out pid);
+            if (pid == 0) return true;
+            try {
+                var p = System.Diagnostics.Process.GetProcessById((int)pid);
+                if (p.ProcessName == "Antigravity") {
+                    RECT r;
+                    if (TryGetFrameRect(hWnd, out r) && (r.Right - r.Left) > 400 && (r.Bottom - r.Top) > 300) {
+                        found = hWnd;
+                        return false;
+                    }
+                }
+            } catch {}
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+}
+"@
+
+function Get-DefaultLang {
+    try {
+        $c = [System.Globalization.CultureInfo]::CurrentUICulture.Name
+        if ($c -match '^zh-(TW|HK|MO|Hant)') { return "zh-TW" }
+        if ($c -match '^zh') { return "zh-CN" }
+        if ($c -match '^ja') { return "ja-JP" }
+        if ($c -match '^ko') { return "ko-KR" }
+        if ($c -match '^(de|fr|es|it|nl|fi|el|sk|sl|et|lv|lt|mt|hr)-|^pt-PT$|-AT$|-BE$|-IE$|-LU$|-CY$') { return "en-EU" }
+    } catch {}
+    return "en-US"
+}
+
+$script:ValidLangs = @("zh-CN", "zh-TW", "en-US", "en-EU", "ja-JP", "ko-KR")
+
+# Load or initialize config (offsets in DIPs relative to Antigravity top-right + theme + lang)
+$defaultOffsetRight = 148.0
+$defaultOffsetTop = -1.0
+$cfg = @{
+    offsetRight   = $defaultOffsetRight
+    offsetTop     = $defaultOffsetTop
+    theme         = "auto"
+    tokenView     = "total"
+    lang          = (Get-DefaultLang)
+    exchangeRate  = 0.0
+    notifications = $true
+    proxy         = ""
+    pricing       = $null
+}
+if (Test-Path $configPath) {
+    try {
+        $loaded = Get-Content $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($null -ne $loaded.offsetRight) { $cfg.offsetRight = [double]$loaded.offsetRight }
+        if ($null -ne $loaded.offsetTop)   { $cfg.offsetTop   = [double]$loaded.offsetTop }
+        if ($loaded.theme -in @("auto", "light", "dark")) { $cfg.theme = [string]$loaded.theme }
+        if ($loaded.tokenView -in @("total", "today", "costToday", "costTotal", "session")) { $cfg.tokenView = [string]$loaded.tokenView }
+        if ($loaded.lang -in $script:ValidLangs) { $cfg.lang = [string]$loaded.lang }
+        if ($null -ne $loaded.exchangeRate -and [double]$loaded.exchangeRate -gt 0) { $cfg.exchangeRate = [double]$loaded.exchangeRate }
+        if ($null -ne $loaded.notifications) { $cfg.notifications = [bool]$loaded.notifications }
+        if ($null -ne $loaded.proxy) { $cfg.proxy = [string]$loaded.proxy }
+        if ($null -ne $loaded.pricing) { $cfg.pricing = $loaded.pricing }
+    } catch {}
+}
+
+function Save-OverlayConfig {
+    try {
+        $outCfg = [ordered]@{
+            offsetRight   = [Math]::Round($cfg.offsetRight, 1)
+            offsetTop     = [Math]::Round($cfg.offsetTop, 1)
+            theme         = $cfg.theme
+            tokenView     = $cfg.tokenView
+            lang          = $cfg.lang
+            notifications = [bool]$cfg.notifications
+        }
+        if ($cfg.exchangeRate -gt 0) { $outCfg.exchangeRate = $cfg.exchangeRate }
+        if (-not [string]::IsNullOrWhiteSpace($cfg.proxy)) { $outCfg.proxy = $cfg.proxy }
+        if ($null -ne $cfg.pricing) { $outCfg.pricing = $cfg.pricing }
+        $outCfg | ConvertTo-Json -Depth 5 | Set-Content -Path $configPath -Encoding UTF8
+    } catch {}
+}
+
+# Multi-language & currency localization table
+$script:I18N = @{
+    "zh-CN" = @{
+        currSym = "¥"; rate = 7.25; dec = 2; tokStyle = "cjk"
+        lblTotal = "累计"; lblToday = "今日"; lblSession = "会话"; lblWeek = "周"
+        tipTitle = "Antigravity 额度总览"; donutLbl = "总消耗"
+        legCache = "缓存命中"; legInput = "有效输入"; legOutput = "模型输出"
+        sessLbl = "最近会话"; sparkLbl = "近7日脉冲"; syncing = "刷新中"
+        fmtSessions = "共 {0} 会话"; fmtEstTotal = "累计折合 {0}（按 API 均价）"; fmtSaved = "缓存省 {0}"
+        fmtFooter = "5h 刷新 {0} · 周更新 {1} · 点数字切口径 · 左键拖动"; errPrefix = "提示："
+        mRefresh = "立即刷新额度"; mView = "切换显示口径（累计/今日/今日¥/累计¥/会话）"
+        mLang = "语言 / Language"; mTheme = "外观主题"; mThemeAuto = "自动跟随系统"; mThemeLight = "白玉浅色"; mThemeDark = "暗黑曜石"
+        mNotify = "额度提醒（<15% / 重置回满）"; mStartup = "开机自动启动"
+        mReset = "还原默认位置"; mExit = "退出悬浮条"
+        alertLowTitle = "Antigravity 5h 额度偏低"; alertLowBody = "当前剩余 {0}%（将于 {1} 后重置），建议放缓节奏或准备切换。"
+        alertFullTitle = "Antigravity 5h 额度已回满"; alertFullBody = "当前 5h 额度已重置恢复至 100%，可以继续全速开发！"
+    }
+    "zh-TW" = @{
+        currSym = "NT$"; rate = 32.5; dec = 0; tokStyle = "cjk-tw"
+        lblTotal = "累計"; lblToday = "今日"; lblSession = "對話"; lblWeek = "週"
+        tipTitle = "Antigravity 額度總覽"; donutLbl = "總消耗"
+        legCache = "快取命中"; legInput = "有效輸入"; legOutput = "模型輸出"
+        sessLbl = "最近對話"; sparkLbl = "近7日脈衝"; syncing = "同步中"
+        fmtSessions = "共 {0} 對話"; fmtEstTotal = "累計折合 {0}（按 API 均價）"; fmtSaved = "快取省 {0}"
+        fmtFooter = "5h 刷新 {0} · 週更新 {1} · 點數字切口徑 · 左鍵拖曳"; errPrefix = "提示："
+        mRefresh = "立即刷新額度"; mView = "切換顯示口徑（累計/今日/今日NT$/累計NT$/對話）"
+        mLang = "語言 / Language"; mTheme = "外觀主題"; mThemeAuto = "自動跟隨系統"; mThemeLight = "白玉淺色"; mThemeDark = "暗黑曜石"
+        mNotify = "額度提醒（<15% / 重置回滿）"; mStartup = "開機自動啟動"
+        mReset = "還原預設位置"; mExit = "結束懸浮條"
+        alertLowTitle = "Antigravity 5h 額度偏低"; alertLowBody = "目前剩餘 {0}%（將於 {1} 後重置）。"
+        alertFullTitle = "Antigravity 5h 額度已回滿"; alertFullBody = "目前 5h 額度已重置恢復至 100%，可以繼續開發！"
+    }
+    "en-US" = @{
+        currSym = "$"; rate = 1.0; dec = 2; tokStyle = "intl"
+        lblTotal = "Total"; lblToday = "Today"; lblSession = "Sess"; lblWeek = "Wk"
+        tipTitle = "Antigravity Quota"; donutLbl = "Total"
+        legCache = "Cache Hit"; legInput = "Input"; legOutput = "Output"
+        sessLbl = "Latest Session"; sparkLbl = "7d Pulse"; syncing = "Syncing"
+        fmtSessions = "{0} chats"; fmtEstTotal = "Est. Total {0} (API avg)"; fmtSaved = "Saved {0}"
+        fmtFooter = "5h {0} · Wk {1} · Click metric to switch · Drag to move"; errPrefix = "Note: "
+        mRefresh = "Refresh Quota Now"; mView = "Switch View (Total / Today / $ / Session)"
+        mLang = "Language / 语言"; mTheme = "Theme"; mThemeAuto = "Auto (Follow Windows)"; mThemeLight = "White-Jade Light"; mThemeDark = "Obsidian Dark"
+        mNotify = "Quota Alerts (<15% / 100%)"; mStartup = "Start with Windows"
+        mReset = "Reset Position"; mExit = "Exit Overlay"
+        alertLowTitle = "Antigravity 5h Quota Low"; alertLowBody = "{0}% remaining (resets in {1})."
+        alertFullTitle = "Antigravity 5h Quota Refilled"; alertFullBody = "Your 5h quota is back to 100% — ready to go!"
+    }
+    "en-EU" = @{
+        currSym = "€"; rate = 0.92; dec = 2; tokStyle = "intl"
+        lblTotal = "Total"; lblToday = "Today"; lblSession = "Sess"; lblWeek = "Wk"
+        tipTitle = "Antigravity Quota"; donutLbl = "Total"
+        legCache = "Cache Hit"; legInput = "Input"; legOutput = "Output"
+        sessLbl = "Latest Session"; sparkLbl = "7d Pulse"; syncing = "Syncing"
+        fmtSessions = "{0} chats"; fmtEstTotal = "Est. Total {0} (API avg)"; fmtSaved = "Saved {0}"
+        fmtFooter = "5h {0} · Wk {1} · Click metric to switch · Drag to move"; errPrefix = "Note: "
+        mRefresh = "Refresh Quota Now"; mView = "Switch View (Total / Today / € / Session)"
+        mLang = "Language / 语言"; mTheme = "Theme"; mThemeAuto = "Auto (Follow Windows)"; mThemeLight = "White-Jade Light"; mThemeDark = "Obsidian Dark"
+        mNotify = "Quota Alerts (<15% / 100%)"; mStartup = "Start with Windows"
+        mReset = "Reset Position"; mExit = "Exit Overlay"
+        alertLowTitle = "Antigravity 5h Quota Low"; alertLowBody = "{0}% remaining (resets in {1})."
+        alertFullTitle = "Antigravity 5h Quota Refilled"; alertFullBody = "Your 5h quota is back to 100% — ready to go!"
+    }
+    "ja-JP" = @{
+        currSym = "¥"; rate = 152.0; dec = 0; tokStyle = "cjk-ja"
+        lblTotal = "累計"; lblToday = "今日"; lblSession = "会話"; lblWeek = "週"
+        tipTitle = "Antigravity 使用枠"; donutLbl = "総消費"
+        legCache = "キャッシュ"; legInput = "有効入力"; legOutput = "モデル出力"
+        sessLbl = "直近セッション"; sparkLbl = "7日間パルス"; syncing = "更新中"
+        fmtSessions = "全 {0} 件"; fmtEstTotal = "累計換算 {0}（API目安）"; fmtSaved = "節約 {0}"
+        fmtFooter = "5h更新 {0} · 週更新 {1} · クリックで切替 · ドラッグ移動"; errPrefix = "ヒント: "
+        mRefresh = "今すぐ更新"; mView = "表示切替（累計/今日/今日¥/累計¥/会話）"
+        mLang = "言語 / Language"; mTheme = "テーマ"; mThemeAuto = "システム設定に従う"; mThemeLight = "ライト"; mThemeDark = "ダーク"
+        mNotify = "残量アラート（<15% / 100%回復）"; mStartup = "Windows 起動時に自動実行"
+        mReset = "位置をリセット"; mExit = "オーバーレイを終了"
+        alertLowTitle = "Antigravity 5h 残量低下"; alertLowBody = "残り {0}%（{1} 後にリセット）。"
+        alertFullTitle = "Antigravity 5h 残量が回復"; alertFullBody = "5h 使用枠が 100% にリセットされました！"
+    }
+    "ko-KR" = @{
+        currSym = "₩"; rate = 1380.0; dec = 0; tokStyle = "intl"
+        lblTotal = "누적"; lblToday = "오늘"; lblSession = "세션"; lblWeek = "주"
+        tipTitle = "Antigravity 할당량"; donutLbl = "총 사용"
+        legCache = "캐시 적중"; legInput = "유효 입력"; legOutput = "모델 출력"
+        sessLbl = "최근 세션"; sparkLbl = "7일 펄스"; syncing = "동기화"
+        fmtSessions = "총 {0}개"; fmtEstTotal = "누적 환산 {0} (API 기준)"; fmtSaved = "절감 {0}"
+        fmtFooter = "5h {0} · 주간 {1} · 클릭해 전환 · 드래그 이동"; errPrefix = "알림: "
+        mRefresh = "지금 새로고침"; mView = "표시 전환 (누적/오늘/오늘₩/누적₩/세션)"
+        mLang = "언어 / Language"; mTheme = "테마"; mThemeAuto = "시스템 설정 따름"; mThemeLight = "라이트"; mThemeDark = "다크"
+        mNotify = "할당량 알림 (<15% / 100% 복구)"; mStartup = "Windows 시작 시 자동 실행"
+        mReset = "위치 초기화"; mExit = "오버레이 종료"
+        alertLowTitle = "Antigravity 5h 할당량 부족"; alertLowBody = "잔여 {0}% ({1} 후 초기화)."
+        alertFullTitle = "Antigravity 5h 할당량 복구됨"; alertFullBody = "5h 할당량이 100%로 초기화되었습니다!"
+    }
+}
+
+function Get-L {
+    $l = $script:I18N[$cfg.lang]
+    if ($null -eq $l) { return $script:I18N["en-US"] }
+    return $l
+}
+
+# Style A: Unified White-Jade Glass Pill with custom precision hover popover card
+[xml]$xaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="False"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType">
+    <Window.ContextMenu>
+        <ContextMenu x:Name="CtxMenu">
+            <MenuItem x:Name="MenuRefresh" Header="立即刷新额度" />
+            <MenuItem x:Name="MenuTokenView" Header="切换显示口径" />
+            <MenuItem x:Name="MenuLang" Header="语言 / Language">
+                <MenuItem x:Name="LangZhCN" Header="简体中文 (CNY ¥)" IsCheckable="True" />
+                <MenuItem x:Name="LangZhTW" Header="繁體中文 (TWD NT$)" IsCheckable="True" />
+                <MenuItem x:Name="LangEnUS" Header="English (USD $)" IsCheckable="True" />
+                <MenuItem x:Name="LangEnEU" Header="English (EUR €)" IsCheckable="True" />
+                <MenuItem x:Name="LangJaJP" Header="日本語 (JPY ¥)" IsCheckable="True" />
+                <MenuItem x:Name="LangKoKR" Header="한국어 (KRW ₩)" IsCheckable="True" />
+            </MenuItem>
+            <MenuItem x:Name="MenuTheme" Header="外观主题">
+                <MenuItem x:Name="ThemeAuto" Header="自动跟随系统" IsCheckable="True" />
+                <MenuItem x:Name="ThemeLight" Header="白玉浅色" IsCheckable="True" />
+                <MenuItem x:Name="ThemeDark" Header="暗黑曜石" IsCheckable="True" />
+            </MenuItem>
+            <Separator />
+            <MenuItem x:Name="MenuNotify" Header="额度提醒（&lt;15% / 重置回满）" IsCheckable="True" />
+            <MenuItem x:Name="MenuStartup" Header="开机自动启动" IsCheckable="True" />
+            <MenuItem x:Name="MenuResetPos" Header="还原默认位置" />
+            <Separator />
+            <MenuItem x:Name="MenuExit" Header="退出悬浮条" />
+        </ContextMenu>
+    </Window.ContextMenu>
+
+    <!-- Outer margin gives DropShadowEffect + top floating delta badge clean room without clipping -->
+    <Grid Margin="6,7,6,8">
+        <!-- Interactive Hover Popover (replaces non-interactive ToolTip so 7-day sparkline bars are hoverable) -->
+        <Popup x:Name="HoverPopup"
+               PlacementTarget="{Binding ElementName=MainPill}"
+               Placement="Bottom"
+               VerticalOffset="4"
+               AllowsTransparency="True"
+               StaysOpen="True"
+               PopupAnimation="None">
+            <Border x:Name="TipCard"
+                    Width="324"
+                    CornerRadius="12"
+                    BorderThickness="1"
+                    BorderBrush="#D8E2EE"
+                    Padding="14,12"
+                    Margin="6,2,8,10"
+                    RenderTransformOrigin="0.5,0">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#F2FFFFFF" Offset="0" />
+                        <GradientStop Color="#E6F4F7FB" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Border.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform x:Name="TipCardScale" ScaleX="1" ScaleY="1" />
+                        <TranslateTransform x:Name="TipCardTranslate" Y="0" />
+                    </TransformGroup>
+                </Border.RenderTransform>
+                <Border.Effect>
+                    <DropShadowEffect Color="#0F172A" Opacity="0.15" BlurRadius="18" ShadowDepth="4" Direction="270" />
+                </Border.Effect>
+                <StackPanel>
+                            <!-- Header -->
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="TipTitle" Text="Antigravity 额度总览"
+                                           FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A"
+                                           VerticalAlignment="Center" />
+                                <Border x:Name="TipModelBadge" Grid.Column="1" Background="#EFF6FF" BorderBrush="#DBEAFE" BorderThickness="1"
+                                        CornerRadius="5" Padding="6,2" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TipModelTxt" Text="--"
+                                               FontFamily="Segoe UI" FontSize="10" FontWeight="Medium" Foreground="#2563EB" />
+                                </Border>
+                            </Grid>
+
+                            <Border x:Name="TipDiv1" Height="1" Background="#EEF2F6" Margin="0,0,0,9" />
+
+                            <!-- Model Group 1: Gemini -->
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock x:Name="TipG1Name" Text="Gemini Models"
+                                           FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,4" />
+                                <Grid Margin="0,0,0,3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24" />
+                                        <ColumnDefinition Width="154" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TipG1L1" Text="5h" FontFamily="Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                    <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
+                                        <Border x:Name="TipG1T1" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
+                                            <Border x:Name="TipG1B1" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
+                                        </Border>
+                                        <Canvas Width="144" Height="9" IsHitTestVisible="False">
+                                            <Border x:Name="TipG1P1" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
+                                        </Canvas>
+                                    </Grid>
+                                    <TextBlock x:Name="TipG1V1" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24" />
+                                        <ColumnDefinition Width="154" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TipG1L2" Text="周" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                    <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
+                                        <Border x:Name="TipG1T2" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
+                                            <Border x:Name="TipG1B2" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
+                                        </Border>
+                                        <Canvas Width="144" Height="9" IsHitTestVisible="False">
+                                            <Border x:Name="TipG1P2" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
+                                        </Canvas>
+                                    </Grid>
+                                    <TextBlock x:Name="TipG1V2" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- Model Group 2: Claude & GPT -->
+                            <StackPanel x:Name="TipG2Panel" Margin="0,0,0,9">
+                                <TextBlock x:Name="TipG2Name" Text="Claude and GPT models"
+                                           FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,4" />
+                                <Grid Margin="0,0,0,3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24" />
+                                        <ColumnDefinition Width="154" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TipG2L1" Text="5h" FontFamily="Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                    <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
+                                        <Border x:Name="TipG2T1" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
+                                            <Border x:Name="TipG2B1" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
+                                        </Border>
+                                        <Canvas Width="144" Height="9" IsHitTestVisible="False">
+                                            <Border x:Name="TipG2P1" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
+                                        </Canvas>
+                                    </Grid>
+                                    <TextBlock x:Name="TipG2V1" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24" />
+                                        <ColumnDefinition Width="154" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TipG2L2" Text="周" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                    <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
+                                        <Border x:Name="TipG2T2" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
+                                            <Border x:Name="TipG2B2" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
+                                        </Border>
+                                        <Canvas Width="144" Height="9" IsHitTestVisible="False">
+                                            <Border x:Name="TipG2P2" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
+                                        </Canvas>
+                                    </Grid>
+                                    <TextBlock x:Name="TipG2V2" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+
+                            <Border x:Name="TipDiv2" Height="1" Background="#EEF2F6" Margin="0,0,0,10" />
+
+                            <!-- Segmented Rounded Donut Chart + Structured Legend -->
+                            <Grid Margin="0,0,0,9">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Left: 84x84 Vector Donut Chart with Center Total -->
+                                <Grid Grid.Column="0" Width="84" Height="84" Margin="0,0,13,0" VerticalAlignment="Center">
+                                    <Canvas Width="84" Height="84">
+                                        <Ellipse x:Name="DonutTrack" Width="68" Height="68" Canvas.Left="8" Canvas.Top="8"
+                                                 Stroke="#EEF2F6" StrokeThickness="7.5" Fill="Transparent" />
+                                        <Path x:Name="DonutArcCache"  Stroke="#10B981" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        <Path x:Name="DonutArcInput"  Stroke="#3B82F6" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        <Path x:Name="DonutArcOutput" Stroke="#8B5CF6" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    </Canvas>
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <TextBlock x:Name="DonutCenterVal" Text="--" TextAlignment="Center"
+                                                   FontFamily="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI"
+                                                   FontSize="12" FontWeight="Bold" Foreground="#0F172A"
+                                                   Typography.NumeralAlignment="Tabular" />
+                                        <TextBlock x:Name="DonutCenterLbl" Text="总消耗" TextAlignment="Center"
+                                                   FontFamily="Microsoft YaHei UI, Segoe UI"
+                                                   FontSize="9.5" Foreground="#94A3B8" Margin="0,1,0,0" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Right: 3-Row Aligned Legend -->
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <!-- Row 1: Cache -->
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="38" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="7" Height="7" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock x:Name="LegCacheLbl" Grid.Column="1" Text="缓存命中" FontFamily="Microsoft YaHei UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="LegCacheVal" Grid.Column="2" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                        <TextBlock x:Name="LegCachePct" Grid.Column="3" Text="--%" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10" Foreground="#94A3B8" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <!-- Row 2: Input -->
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="38" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="7" Height="7" Fill="#3B82F6" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock x:Name="LegInputLbl" Grid.Column="1" Text="有效输入" FontFamily="Microsoft YaHei UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="LegInputVal" Grid.Column="2" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                        <TextBlock x:Name="LegInputPct" Grid.Column="3" Text="--%" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10" Foreground="#94A3B8" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <!-- Row 3: Output -->
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="38" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="7" Height="7" Fill="#8B5CF6" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock x:Name="LegOutputLbl" Grid.Column="1" Text="模型输出" FontFamily="Microsoft YaHei UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="LegOutputVal" Grid.Column="2" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                        <TextBlock x:Name="LegOutputPct" Grid.Column="3" Text="--%" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10" Foreground="#94A3B8" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Compact Session Summary + 7-Day Mini Pulse Sparkline -->
+                            <Border x:Name="TipSessionStrip" Background="#CCFFFFFF" BorderBrush="#E5ECF3" BorderThickness="1" CornerRadius="7" Padding="9,6" Margin="0,0,0,7">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TipSessionLbl" Text="最近会话" FontFamily="Microsoft YaHei UI" FontSize="10" Foreground="#64748B" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TipSessionVal" Grid.Column="1" Text="--" TextAlignment="Right" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#334155" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                                            <TextBlock x:Name="TipSparkLbl" Text="近7日脉冲" FontFamily="Microsoft YaHei UI" FontSize="9.5" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock x:Name="TipTodayTxt" Text="今日 --" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="10" FontWeight="SemiBold" Foreground="#0F766E" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Height="18">
+                                            <Border x:Name="SparkHit0" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                <Border x:Name="SparkBar0" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                            </Border>
+                                            <Border x:Name="SparkHit1" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                <Border x:Name="SparkBar1" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                            </Border>
+                                            <Border x:Name="SparkHit2" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                <Border x:Name="SparkBar2" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                            </Border>
+                                            <Border x:Name="SparkHit3" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                <Border x:Name="SparkBar3" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                            </Border>
+                                            <Border x:Name="SparkHit4" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                <Border x:Name="SparkBar4" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                            </Border>
+                                            <Border x:Name="SparkHit5" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                <Border x:Name="SparkBar5" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                            </Border>
+                                            <Border x:Name="SparkHit6" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                <Border x:Name="SparkBar6" Width="6" Height="3" CornerRadius="2" Background="#10B981" VerticalAlignment="Bottom" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border x:Name="TipCostDiv" Height="1" Background="#E9EFF5" Margin="0,5.5,0,5" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TipTotalCostTxt" Text="累计折合 --" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="10" FontWeight="SemiBold" Foreground="#334155" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TipSavedCostTxt" Grid.Column="1" Text="缓存省 --" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="9.5" FontWeight="Medium" Foreground="#059669" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock x:Name="TipFooter" Text="刷新于 -- · 点击数字切口径 · 左键拖动"
+                                       FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="9.5" Foreground="#94A3B8" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Popup>
+
+        <Border x:Name="MainPill"
+                CornerRadius="10"
+                BorderThickness="1"
+                BorderBrush="#D8E0E8"
+                Padding="11,4,12,4"
+                Cursor="Hand">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#FCFFFFFF" Offset="0" />
+                    <GradientStop Color="#F6F8FAFC" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
+            <Border.Effect>
+                <DropShadowEffect x:Name="PillShadow" Color="#0F172A" Opacity="0.08" BlurRadius="10" ShadowDepth="1.5" Direction="270" />
+            </Border.Effect>
+
+            <!-- Unified Pill Content -->
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Living Pulse dot + Clickable Token View + Zero-layout-impact floating Delta above number -->
+                <Grid Grid.Column="0" VerticalAlignment="Center">
+                    <StackPanel x:Name="TokenClickArea" Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent" Cursor="Hand">
+                        <Grid Width="14" Height="14" VerticalAlignment="Center" Margin="-3,0.5,4,0">
+                            <Ellipse x:Name="StatusHalo" Width="14" Height="14" Fill="#10B981" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                                <Ellipse.RenderTransform>
+                                    <ScaleTransform x:Name="StatusHaloScale" ScaleX="0.5" ScaleY="0.5" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                            <Ellipse x:Name="StatusDot" Width="6.5" Height="6.5" Fill="#10B981" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Grid>
+                        <TextBlock x:Name="TotalLabelTxt" Text="累计"
+                                   FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="11" FontWeight="Normal" Foreground="#64748B"
+                                   VerticalAlignment="Center" Margin="0,0.5,5,0" />
+                        <TextBlock x:Name="TotalNumTxt" Text="--"
+                                   FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15" FontWeight="SemiBold" Foreground="#0F172A"
+                                   Typography.NumeralAlignment="Tabular"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="TotalUnitTxt" Text=""
+                                   FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="11.5" FontWeight="Medium" Foreground="#64748B"
+                                   VerticalAlignment="Center" Margin="1.5,1.5,0,0" />
+                    </StackPanel>
+                    <!-- Floating Delta overlay: takes 0x0 layout space so the pill never resizes -->
+                    <Canvas Width="0" Height="0" HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False" ClipToBounds="False">
+                        <Border x:Name="DeltaBadge" Canvas.Left="-22" Canvas.Top="-7"
+                                Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1"
+                                CornerRadius="6" Padding="5,0.5" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="DeltaScale" ScaleX="0.9" ScaleY="0.9" />
+                                    <TranslateTransform x:Name="DeltaTranslate" Y="2" />
+                                </TransformGroup>
+                            </Border.RenderTransform>
+                            <TextBlock x:Name="DeltaTxt" Text=""
+                                       FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="9.5" FontWeight="SemiBold" Foreground="#059669"
+                                       Typography.NumeralAlignment="Tabular" />
+                        </Border>
+                    </Canvas>
+                </Grid>
+
+                <!-- Hairline Vertical Divider -->
+                <Border x:Name="PillDivider" Grid.Column="1" Width="1" Height="22" Background="#E2E8F0" Margin="11,0,11,0" VerticalAlignment="Center" />
+
+                <!-- Right: Five Hour Limit (top) & Weekly Limit (bottom) with Time-Pacing Ticks -->
+                <Grid Grid.Column="2" VerticalAlignment="Center">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Row 1: Five Hour Limit Remaining -->
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,2.5">
+                        <TextBlock x:Name="Pool1Label" Text="5h" Width="24"
+                                   FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="Medium" Foreground="#64748B"
+                                   VerticalAlignment="Center" />
+                        <Grid Width="84" Height="9" VerticalAlignment="Center" Margin="2,0,7,0">
+                            <Border x:Name="Pool1Track" Width="84" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
+                                <Border x:Name="Pool1Bar" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
+                            </Border>
+                            <Canvas Width="84" Height="9" IsHitTestVisible="False">
+                                <Border x:Name="Pool1PaceTick" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
+                            </Canvas>
+                        </Grid>
+                        <TextBlock x:Name="Pool1Pct" Text="--%" Width="36" TextAlignment="Right"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A"
+                                   Typography.NumeralAlignment="Tabular"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="Pool1Reset" Text="" Margin="6,0.5,0,0"
+                                   FontFamily="Segoe UI" FontSize="10.5" FontWeight="Normal" Foreground="#94A3B8"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Row 2: Weekly Limit Remaining -->
+                    <StackPanel x:Name="Pool2Row" Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="Pool2Label" Text="周" Width="24"
+                                   FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="11" FontWeight="Medium" Foreground="#64748B"
+                                   VerticalAlignment="Center" />
+                        <Grid Width="84" Height="9" VerticalAlignment="Center" Margin="2,0,7,0">
+                            <Border x:Name="Pool2Track" Width="84" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
+                                <Border x:Name="Pool2Bar" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
+                            </Border>
+                            <Canvas Width="84" Height="9" IsHitTestVisible="False">
+                                <Border x:Name="Pool2PaceTick" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
+                            </Canvas>
+                        </Grid>
+                        <TextBlock x:Name="Pool2Pct" Text="--" Width="36" TextAlignment="Right"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A"
+                                   Typography.NumeralAlignment="Tabular"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="Pool2Reset" Text="" Margin="6,0.5,0,0"
+                                   FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="10.5" FontWeight="Normal" Foreground="#94A3B8"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
+"@
+
+$reader = New-Object System.Xml.XmlNodeReader $xaml
+$window = [Windows.Markup.XamlReader]::Load($reader)
+
+# Bind UI elements
+$mainPill       = $window.FindName("MainPill")
+$pillShadow     = $window.FindName("PillShadow")
+$pillDivider    = $window.FindName("PillDivider")
+$tokenClickArea = $window.FindName("TokenClickArea")
+$statusHalo     = $window.FindName("StatusHalo")
+$statusHaloScale = $window.FindName("StatusHaloScale")
+$statusDot      = $window.FindName("StatusDot")
+$totalLabelTxt  = $window.FindName("TotalLabelTxt")
+$totalNumTxt    = $window.FindName("TotalNumTxt")
+$totalUnitTxt   = $window.FindName("TotalUnitTxt")
+$deltaBadge     = $window.FindName("DeltaBadge")
+$deltaScale     = $window.FindName("DeltaScale")
+$deltaTxt       = $window.FindName("DeltaTxt")
+$deltaTranslate = $window.FindName("DeltaTranslate")
+$pool1Label     = $window.FindName("Pool1Label")
+$pool1Track     = $window.FindName("Pool1Track")
+$pool1Bar       = $window.FindName("Pool1Bar")
+$pool1PaceTick  = $window.FindName("Pool1PaceTick")
+$pool1Pct       = $window.FindName("Pool1Pct")
+$pool1Reset     = $window.FindName("Pool1Reset")
+$pool2Row       = $window.FindName("Pool2Row")
+$pool2Label     = $window.FindName("Pool2Label")
+$pool2Track     = $window.FindName("Pool2Track")
+$pool2Bar       = $window.FindName("Pool2Bar")
+$pool2PaceTick  = $window.FindName("Pool2PaceTick")
+$pool2Pct       = $window.FindName("Pool2Pct")
+$pool2Reset     = $window.FindName("Pool2Reset")
+$menuRefresh    = $window.FindName("MenuRefresh")
+$menuTokenView  = $window.FindName("MenuTokenView")
+$menuLang       = $window.FindName("MenuLang")
+$langMenuMap    = @{
+    "zh-CN" = $window.FindName("LangZhCN")
+    "zh-TW" = $window.FindName("LangZhTW")
+    "en-US" = $window.FindName("LangEnUS")
+    "en-EU" = $window.FindName("LangEnEU")
+    "ja-JP" = $window.FindName("LangJaJP")
+    "ko-KR" = $window.FindName("LangKoKR")
+}
+$menuTheme      = $window.FindName("MenuTheme")
+$themeMenuMap   = @{
+    "auto"  = $window.FindName("ThemeAuto")
+    "light" = $window.FindName("ThemeLight")
+    "dark"  = $window.FindName("ThemeDark")
+}
+$menuNotify     = $window.FindName("MenuNotify")
+$menuStartup    = $window.FindName("MenuStartup")
+$menuResetPos   = $window.FindName("MenuResetPos")
+$menuExit       = $window.FindName("MenuExit")
+
+# Interactive Hover Popover elements
+$hoverPopup     = $window.FindName("HoverPopup")
+$tipCard        = $window.FindName("TipCard")
+$tipCardScale   = $window.FindName("TipCardScale")
+$tipCardTranslate = $window.FindName("TipCardTranslate")
+$tipTitle       = $window.FindName("TipTitle")
+$tipModelBadge  = $window.FindName("TipModelBadge")
+$tipModelTxt    = $window.FindName("TipModelTxt")
+$tipDiv1        = $window.FindName("TipDiv1")
+$tipDiv2        = $window.FindName("TipDiv2")
+$tipG1Name      = $window.FindName("TipG1Name")
+$tipG1L1        = $window.FindName("TipG1L1")
+$tipG1T1        = $window.FindName("TipG1T1")
+$tipG1B1        = $window.FindName("TipG1B1")
+$tipG1P1        = $window.FindName("TipG1P1")
+$tipG1V1        = $window.FindName("TipG1V1")
+$tipG1L2        = $window.FindName("TipG1L2")
+$tipG1T2        = $window.FindName("TipG1T2")
+$tipG1B2        = $window.FindName("TipG1B2")
+$tipG1P2        = $window.FindName("TipG1P2")
+$tipG1V2        = $window.FindName("TipG1V2")
+$tipG2Panel     = $window.FindName("TipG2Panel")
+$tipG2Name      = $window.FindName("TipG2Name")
+$tipG2L1        = $window.FindName("TipG2L1")
+$tipG2T1        = $window.FindName("TipG2T1")
+$tipG2B1        = $window.FindName("TipG2B1")
+$tipG2P1        = $window.FindName("TipG2P1")
+$tipG2V1        = $window.FindName("TipG2V1")
+$tipG2L2        = $window.FindName("TipG2L2")
+$tipG2T2        = $window.FindName("TipG2T2")
+$tipG2B2        = $window.FindName("TipG2B2")
+$tipG2P2        = $window.FindName("TipG2P2")
+$tipG2V2        = $window.FindName("TipG2V2")
+$donutTrack     = $window.FindName("DonutTrack")
+$donutArcCache  = $window.FindName("DonutArcCache")
+$donutArcInput  = $window.FindName("DonutArcInput")
+$donutArcOutput = $window.FindName("DonutArcOutput")
+$donutCenterVal = $window.FindName("DonutCenterVal")
+$donutCenterLbl = $window.FindName("DonutCenterLbl")
+$legCacheLbl    = $window.FindName("LegCacheLbl")
+$legCacheVal    = $window.FindName("LegCacheVal")
+$legCachePct    = $window.FindName("LegCachePct")
+$legInputLbl    = $window.FindName("LegInputLbl")
+$legInputVal    = $window.FindName("LegInputVal")
+$legInputPct    = $window.FindName("LegInputPct")
+$legOutputLbl   = $window.FindName("LegOutputLbl")
+$legOutputVal   = $window.FindName("LegOutputVal")
+$legOutputPct   = $window.FindName("LegOutputPct")
+$tipSessionStrip = $window.FindName("TipSessionStrip")
+$tipSessionLbl  = $window.FindName("TipSessionLbl")
+$tipSessionVal  = $window.FindName("TipSessionVal")
+$tipSparkLbl    = $window.FindName("TipSparkLbl")
+$tipTodayTxt    = $window.FindName("TipTodayTxt")
+$tipCostDiv     = $window.FindName("TipCostDiv")
+$tipTotalCostTxt = $window.FindName("TipTotalCostTxt")
+$tipSavedCostTxt = $window.FindName("TipSavedCostTxt")
+$sparkBars      = @(0..6 | ForEach-Object { $window.FindName("SparkBar$_") })
+$sparkHits      = @(0..6 | ForEach-Object { $window.FindName("SparkHit$_") })
+$tipFooter      = $window.FindName("TipFooter")
+
+$brushConverter = New-Object System.Windows.Media.BrushConverter
+function New-Brush([string]$hex) { return $brushConverter.ConvertFromString($hex) }
+
+function New-GradientBarBrush([string]$c1, [string]$c2) {
+    $lgb = New-Object System.Windows.Media.LinearGradientBrush
+    $lgb.StartPoint = New-Object System.Windows.Point(0, 0.5)
+    $lgb.EndPoint   = New-Object System.Windows.Point(1, 0.5)
+    $lgb.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString($c1), 0.0)))
+    $lgb.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString($c2), 1.0)))
+    return $lgb
+}
+
+function Get-BarGradient([double]$pct) {
+    if ($pct -ge 50) { return New-GradientBarBrush "#059669" "#34D399" }
+    if ($pct -ge 20) { return New-GradientBarBrush "#D97706" "#FBBF24" }
+    return New-GradientBarBrush "#DC2626" "#F87171"
+}
+
+function Get-StatusDotBrush([double]$pct) {
+    if ($pct -ge 50) { return New-Brush "#10B981" }
+    if ($pct -ge 20) { return New-Brush "#F59E0B" }
+    return New-Brush "#EF4444"
+}
+
+function Get-SystemTheme {
+    try {
+        $v = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'AppsUseLightTheme' -ErrorAction Stop).AppsUseLightTheme
+        if ([int]$v -eq 0) { return "dark" }
+    } catch {}
+    return "light"
+}
+
+function Get-ResolvedTheme {
+    if ($cfg.theme -eq "auto") { return (Get-SystemTheme) }
+    return $cfg.theme
+}
+
+function Get-PctTextBrush([double]$pct) {
+    if ((Get-ResolvedTheme) -eq "dark") {
+        if ($pct -ge 50) { return New-Brush "#F4F4F5" }
+        if ($pct -ge 20) { return New-Brush "#FBBF24" }
+        return New-Brush "#F87171"
+    }
+    if ($pct -ge 50) { return New-Brush "#0F172A" }
+    if ($pct -ge 20) { return New-Brush "#B45309" }
+    return New-Brush "#DC2626"
+}
+
+function Animate-BarWidth([System.Windows.Controls.Border]$bar, [double]$targetWidth) {
+    $anim = New-Object System.Windows.Media.Animation.DoubleAnimation
+    $anim.To = $targetWidth
+    $anim.Duration = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(240))
+    $ease = New-Object System.Windows.Media.Animation.CubicEase
+    $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+    $anim.EasingFunction = $ease
+    $bar.BeginAnimation([System.Windows.FrameworkElement]::WidthProperty, $anim)
+}
+
+function Set-PaceTick([System.Windows.Controls.Border]$tick, [double]$trackWidth, $item) {
+    if ($null -eq $tick) { return }
+    if ($null -eq $item -or $null -eq $item.timeRemainPct) {
+        $tick.Visibility = [System.Windows.Visibility]::Collapsed
+        return
+    }
+    $tp = [double]$item.timeRemainPct
+    if ($tp -le 0.5 -or $tp -ge 99.5) {
+        $tick.Visibility = [System.Windows.Visibility]::Collapsed
+        return
+    }
+    $x = [Math]::Max(0.0, [Math]::Min($trackWidth - 1.5, ($trackWidth * $tp / 100.0) - 0.75))
+    [System.Windows.Controls.Canvas]::SetLeft($tick, [Math]::Round($x, 1))
+    $isAheadOfBurn = ($null -ne $item.pct -and ([double]$item.pct -lt ($tp - 2.0)))
+    $isDarkNow = ((Get-ResolvedTheme) -eq "dark")
+    if ($isAheadOfBurn) {
+        $tick.Background = if ($isDarkNow) { New-Brush "#F59E0B" } else { New-Brush "#D97706" }
+    } else {
+        $tick.Background = if ($isDarkNow) { New-Brush "#A8E4E4E7" } else { New-Brush "#8C334155" }
+    }
+    $tick.Visibility = [System.Windows.Visibility]::Visible
+}
+
+$script:pulseState = ""
+function Set-PulseMode([string]$mode, [string]$colorHex) {
+    $dotBrush = New-Brush $colorHex
+    $statusDot.Fill = $dotBrush
+    $statusHalo.Fill = $dotBrush
+
+    $key = "$mode|$colorHex"
+    if ($script:pulseState -eq $key) { return }
+    $script:pulseState = $key
+
+    if ($mode -eq "idle") {
+        $statusHalo.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
+        $statusHaloScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $null)
+        $statusHaloScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $null)
+        $statusHalo.Opacity = 0
+        $statusHaloScale.ScaleX = 0.5
+        $statusHaloScale.ScaleY = 0.5
+        return
+    }
+
+    $durMs = if ($mode -eq "fetching") { 1050 } elseif ($mode -eq "active") { 1450 } else { 2100 }
+    $startOp = if ($mode -eq "low") { 0.45 } else { 0.58 }
+    $ease = New-Object System.Windows.Media.Animation.CubicEase
+    $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+
+    $sx = New-Object System.Windows.Media.Animation.DoubleAnimation(0.5, 1.55, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds($durMs)))
+    $sx.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+    $sx.EasingFunction = $ease
+    $sy = $sx.Clone()
+
+    $op = New-Object System.Windows.Media.Animation.DoubleAnimation($startOp, 0.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds($durMs)))
+    $op.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+    $op.EasingFunction = $ease
+
+    $statusHaloScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $sx)
+    $statusHaloScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $sy)
+    $statusHalo.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+}
+
+function Format-Tokens([double]$n) {
+    if ($n -le 0) { return "0" }
+    $style = (Get-L).tokStyle
+    if ($style -eq "cjk") {
+        if ($n -ge 1e8) { return "{0:F2}亿" -f ($n / 1e8) }
+        if ($n -ge 1e4) { return "{0:F2}万" -f ($n / 1e4) }
+        return "$([Math]::Round($n, 0))"
+    } elseif ($style -eq "cjk-tw") {
+        if ($n -ge 1e8) { return "{0:F2}億" -f ($n / 1e8) }
+        if ($n -ge 1e4) { return "{0:F2}萬" -f ($n / 1e4) }
+        return "$([Math]::Round($n, 0))"
+    } elseif ($style -eq "cjk-ja") {
+        if ($n -ge 1e8) { return "{0:F2}億" -f ($n / 1e8) }
+        if ($n -ge 1e4) { return "{0:F2}万" -f ($n / 1e4) }
+        return "$([Math]::Round($n, 0))"
+    } else {
+        if ($n -ge 1e9) { return "{0:F2}B" -f ($n / 1e9) }
+        if ($n -ge 1e6) { return "{0:F2}M" -f ($n / 1e6) }
+        if ($n -ge 1e3) { return "{0:F1}K" -f ($n / 1e3) }
+        return "$([Math]::Round($n, 0))"
+    }
+}
+
+function Get-EffectiveRate {
+    if ($cfg.exchangeRate -gt 0) { return [double]$cfg.exchangeRate }
+    return [double](Get-L).rate
+}
+
+function Format-Currency([double]$usd) {
+    $l = Get-L
+    $val = $usd * (Get-EffectiveRate)
+    if ($val -le 0) {
+        return if ($l.dec -eq 0) { "$($l.currSym)0" } else { "$($l.currSym)0.00" }
+    }
+    if ($l.dec -eq 0) {
+        return "$($l.currSym){0:N0}" -f [Math]::Round($val, 0)
+    }
+    if ($val -ge 1000) { return "$($l.currSym){0:N0}" -f [Math]::Round($val, 0) }
+    if ($val -ge 100)  { return "$($l.currSym){0:F1}" -f $val }
+    return "$($l.currSym){0:F2}" -f $val
+}
+
+$script:prevTotalTokens  = $null
+$script:prevTotalCostUsd = $null
+function Show-TokenDelta([double]$deltaTokens, [double]$deltaCostUsd = 0.0) {
+    $text = ""
+    if ($cfg.tokenView -in @("costToday", "costTotal")) {
+        $l = Get-L
+        $localDelta = $deltaCostUsd * (Get-EffectiveRate)
+        if ($l.dec -eq 0) {
+            $r = [Math]::Round($localDelta, 0)
+            if ($r -ge 1) { $text = "+$($l.currSym){0:N0}" -f $r }
+        } else {
+            $r = [Math]::Round($localDelta, 2)
+            if ($r -ge 0.01) { $text = "+$($l.currSym){0:F2}" -f $r }
+        }
+    } else {
+        if ($deltaTokens -ge 500) { $text = "+$(Format-Tokens $deltaTokens)" }
+    }
+    if (-not $text) { return }
+    $deltaTxt.Text = $text
+
+    $opAnim = New-Object System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+    $opAnim.KeyFrames.Add((New-Object System.Windows.Media.Animation.LinearDoubleKeyFrame(0.0, [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds(0)))))
+    $opAnim.KeyFrames.Add((New-Object System.Windows.Media.Animation.LinearDoubleKeyFrame(0.96, [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds(160)))))
+    $opAnim.KeyFrames.Add((New-Object System.Windows.Media.Animation.LinearDoubleKeyFrame(0.96, [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds(1350)))))
+    $opAnim.KeyFrames.Add((New-Object System.Windows.Media.Animation.LinearDoubleKeyFrame(0.0, [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds(1950)))))
+
+    $ease = New-Object System.Windows.Media.Animation.CubicEase
+    $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+    $yAnim = New-Object System.Windows.Media.Animation.DoubleAnimation(2.0, -7.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(1950)))
+    $yAnim.EasingFunction = $ease
+    $scAnim = New-Object System.Windows.Media.Animation.DoubleAnimation(0.9, 1.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(180)))
+    $scAnim.EasingFunction = $ease
+
+    $deltaBadge.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $opAnim)
+    $deltaTranslate.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $yAnim)
+    $deltaScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $scAnim)
+    $deltaScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $scAnim.Clone())
+}
+
+function Render-TokenDisplay($d, [switch]$Animate) {
+    if ($null -eq $d) { return }
+    $l = Get-L
+    $lbl = $l.lblTotal
+    $raw = "--"
+    if ($cfg.tokenView -eq "today") {
+        $lbl = $l.lblToday
+        $v = if ($null -ne $d.todayTokens) { [double]$d.todayTokens } else { 0.0 }
+        $raw = Format-Tokens $v
+    } elseif ($cfg.tokenView -eq "costToday") {
+        $lbl = $l.lblToday
+        $u = if ($null -ne $d.todayCostUsd) { [double]$d.todayCostUsd } elseif ($null -ne $d.todayCostCny) { [double]$d.todayCostCny / 7.25 } else { 0.0 }
+        $raw = Format-Currency $u
+    } elseif ($cfg.tokenView -eq "costTotal") {
+        $lbl = $l.lblTotal
+        $u = if ($null -ne $d.totalCostUsd) { [double]$d.totalCostUsd } elseif ($null -ne $d.totalCostCny) { [double]$d.totalCostCny / 7.25 } else { 0.0 }
+        $raw = Format-Currency $u
+    } elseif ($cfg.tokenView -eq "session") {
+        $lbl = $l.lblSession
+        $v = if ($null -ne $d.sessionTokens) { [double]$d.sessionTokens } else { 0.0 }
+        $raw = Format-Tokens $v
+    } else {
+        $lbl = $l.lblTotal
+        $v = if ($null -ne $d.totalTokens) { [double]$d.totalTokens } else { 0.0 }
+        $raw = if ($v -gt 0) { Format-Tokens $v } else { "--" }
+    }
+    $totalLabelTxt.Text = $lbl
+    if ($raw -match '^((?:NT\$|[¥￥$€₩])?[0-9.,]+)(.*)$') {
+        $totalNumTxt.Text  = $Matches[1]
+        $totalUnitTxt.Text = $Matches[2]
+    } else {
+        $totalNumTxt.Text  = $raw
+        $totalUnitTxt.Text = ""
+    }
+    if ($Animate) {
+        $fade = New-Object System.Windows.Media.Animation.DoubleAnimation(0.35, 1.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(140)))
+        $totalNumTxt.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
+        $totalLabelTxt.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
+    }
+}
+
+$script:sparkDaysData = @()
+$script:defaultTodayDisplay = ""
+function Update-Sparkline($days, [string]$todayText, [string]$todayCostText = "") {
+    $l = Get-L
+    $isDark = ((Get-ResolvedTheme) -eq "dark")
+    $costPart = if ($todayCostText) { " · $todayCostText" } else { "" }
+    $script:defaultTodayDisplay = if ($todayText) { "$($l.lblToday) $todayText$costPart" } else { "$($l.lblToday) 0$costPart" }
+    $tipTodayTxt.Text = $script:defaultTodayDisplay
+    $arr = @($days)
+    $script:sparkDaysData = $arr
+    if ($arr.Count -eq 0) {
+        foreach ($b in $sparkBars) {
+            $b.Height = 3
+            $b.Background = if ($isDark) { New-Brush "#3F3F46" } else { New-Brush "#CBD5E1" }
+        }
+        return
+    }
+    $maxVal = 0.0
+    foreach ($it in $arr) {
+        $v = if ($null -ne $it.tokens) { [double]$it.tokens } else { 0.0 }
+        if ($v -gt $maxVal) { $maxVal = $v }
+    }
+    for ($i = 0; $i -lt 7; $i++) {
+        $bar = $sparkBars[$i]
+        $it = if ($i -lt $arr.Count) { $arr[$i] } else { $null }
+        $v = if ($null -ne $it -and $null -ne $it.tokens) { [double]$it.tokens } else { 0.0 }
+        $h = if ($maxVal -gt 0 -and $v -gt 0) { [Math]::Max(3.5, [Math]::Round(16.0 * ($v / $maxVal), 1)) } else { 2.5 }
+        $bar.Height = $h
+        $isToday = ($null -ne $it -and $it.isToday)
+        if ($isToday) {
+            $bar.Background = if ($v -gt 0) { New-Brush "#10B981" } elseif ($isDark) { New-Brush "#3F3F46" } else { New-Brush "#CBD5E1" }
+            $bar.Opacity = 1.0
+        } elseif ($v -gt 0) {
+            $bar.Background = if ($isDark) { New-Brush "#34D399" } else { New-Brush "#6EE7B7" }
+            $bar.Opacity = 0.72
+        } else {
+            $bar.Background = if ($isDark) { New-Brush "#2E2E36" } else { New-Brush "#E2E8F0" }
+            $bar.Opacity = 1.0
+        }
+    }
+}
+
+# Per-bar hover detail on 7-day sparkline
+for ($si = 0; $si -lt 7; $si++) {
+    $hit = $sparkHits[$si]
+    $hit.Tag = $si
+    $hit.Add_MouseEnter({
+        param($sender, $e)
+        $idx = [int]$sender.Tag
+        if ($idx -lt $script:sparkDaysData.Count) {
+            $item = $script:sparkDaysData[$idx]
+            $v = if ($null -ne $item.tokens) { [double]$item.tokens } else { 0.0 }
+            $u = if ($null -ne $item.costUsd) { [double]$item.costUsd } elseif ($null -ne $item.costCny) { [double]$item.costCny / 7.25 } else { 0.0 }
+            $tokStr = Format-Tokens $v
+            $costStr = Format-Currency $u
+            $tipTodayTxt.Text = "$($item.date) · $tokStr · $costStr"
+            $sparkBars[$idx].Opacity = 1.0
+            $sparkBars[$idx].Background = New-Brush "#3B82F6"
+        }
+    })
+    $hit.Add_MouseLeave({
+        param($sender, $e)
+        $tipTodayTxt.Text = $script:defaultTodayDisplay
+        if ($null -ne $script:lastData) {
+            $todayVal = if ($null -ne $script:lastData.todayTokens) { [double]$script:lastData.todayTokens } else { 0.0 }
+            $todayUsd = if ($null -ne $script:lastData.todayCostUsd) { [double]$script:lastData.todayCostUsd } elseif ($null -ne $script:lastData.todayCostCny) { [double]$script:lastData.todayCostCny / 7.25 } else { 0.0 }
+            Update-Sparkline $script:lastData.dailySparkline (Format-Tokens $todayVal) (Format-Currency $todayUsd)
+        }
+    })
+}
+
+# Interactive HoverPopup open/close timers + 120ms entrance animation
+$script:popupOpenTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:popupOpenTimer.Interval = [TimeSpan]::FromMilliseconds(160)
+$script:popupOpenTimer.Add_Tick({
+    $script:popupOpenTimer.Stop()
+    if ($mainPill.IsMouseOver -and -not $script:isDragging -and -not $script:menuOpen -and $window.Opacity -gt 0) {
+        $hoverPopup.IsOpen = $true
+    }
+})
+
+$script:popupCloseTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:popupCloseTimer.Interval = [TimeSpan]::FromMilliseconds(200)
+$script:popupCloseTimer.Add_Tick({
+    $script:popupCloseTimer.Stop()
+    if (-not $mainPill.IsMouseOver -and -not $tipCard.IsMouseOver) {
+        $hoverPopup.IsOpen = $false
+    }
+})
+
+$hoverPopup.Add_Opened({
+    $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(120))
+    $ease = New-Object System.Windows.Media.Animation.CubicEase
+    $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+
+    $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, $dur)
+    $op.EasingFunction = $ease
+    $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(-5.0, 0.0, $dur)
+    $ty.EasingFunction = $ease
+    $sc = New-Object System.Windows.Media.Animation.DoubleAnimation(0.97, 1.0, $dur)
+    $sc.EasingFunction = $ease
+
+    $tipCard.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+    $tipCardTranslate.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $ty)
+    $tipCardScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $sc)
+    $tipCardScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $sc.Clone())
+})
+
+$tipCard.Add_MouseEnter({ $script:popupCloseTimer.Stop() })
+$tipCard.Add_MouseLeave({ $script:popupCloseTimer.Start() })
+
+# Start with Windows (Startup folder .lnk, zero admin rights needed)
+function Get-StartupShortcutPath {
+    $startupDir = [Environment]::GetFolderPath('Startup')
+    return (Join-Path $startupDir "GravityHUD.lnk")
+}
+
+function Test-StartupEnabled {
+    return (Test-Path (Get-StartupShortcutPath))
+}
+
+function Set-StartupEnabled([bool]$enable) {
+    $lnkPath = Get-StartupShortcutPath
+    try {
+        if ($enable) {
+            $vbsPath = Join-Path $scriptDir "start_overlay.vbs"
+            $ws = New-Object -ComObject WScript.Shell
+            $sc = $ws.CreateShortcut($lnkPath)
+            $sc.TargetPath = "$env:SystemRoot\System32\wscript.exe"
+            $sc.Arguments = "//B //NoLogo `"$vbsPath`""
+            $sc.WorkingDirectory = $scriptDir
+            $sc.Description = "GravityHUD Overlay for Google Antigravity"
+            $sc.Save()
+        } else {
+            if (Test-Path $lnkPath) { Remove-Item -Path $lnkPath -Force -ErrorAction SilentlyContinue }
+        }
+    } catch {}
+    $menuStartup.IsChecked = (Test-StartupEnabled)
+}
+
+# Lightweight Windows balloon notification for 5h quota low (<15%) or refilled (100%)
+$script:lastFiveHourPct   = $null
+$script:notifiedLowCycle  = ""
+$script:notifiedFullCycle = ""
+$script:notifyIcon        = $null
+$script:notifyCleanupTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:notifyCleanupTimer.Interval = [TimeSpan]::FromSeconds(6)
+$script:notifyCleanupTimer.Add_Tick({
+    $script:notifyCleanupTimer.Stop()
+    if ($null -ne $script:notifyIcon) {
+        try { $script:notifyIcon.Visible = $false; $script:notifyIcon.Dispose() } catch {}
+        $script:notifyIcon = $null
+    }
+})
+
+function Show-QuotaNotification([string]$title, [string]$body, [string]$iconKind = "Info") {
+    if (-not $cfg.notifications) { return }
+    try {
+        if ($null -ne $script:notifyIcon) {
+            try { $script:notifyIcon.Visible = $false; $script:notifyIcon.Dispose() } catch {}
+        }
+        $ni = New-Object System.Windows.Forms.NotifyIcon
+        $ni.Icon = [System.Drawing.SystemIcons]::Information
+        $ni.BalloonTipTitle = $title
+        $ni.BalloonTipText  = $body
+        $ni.BalloonTipIcon  = if ($iconKind -eq "Warning") { [System.Windows.Forms.ToolTipIcon]::Warning } else { [System.Windows.Forms.ToolTipIcon]::Info }
+        $ni.Visible = $true
+        $ni.ShowBalloonTip(5000)
+        $script:notifyIcon = $ni
+        $script:notifyCleanupTimer.Stop()
+        $script:notifyCleanupTimer.Start()
+    } catch {}
+}
+
+function Check-QuotaAlerts($fh) {
+    if ($null -eq $fh -or $null -eq $fh.pct) { return }
+    $pct = [double]$fh.pct
+    $cycleKey = if ($fh.resetTime) { [string]$fh.resetTime } else { "default" }
+    $l = Get-L
+
+    if ($pct -lt 15 -and $script:notifiedLowCycle -ne $cycleKey) {
+        $script:notifiedLowCycle = $cycleKey
+        $r = if ($fh.reset) { [string]$fh.reset } else { "--" }
+        Show-QuotaNotification $l.alertLowTitle ([string]::Format($l.alertLowBody, [int]$pct, $r)) "Warning"
+    } elseif ($null -ne $script:lastFiveHourPct -and $script:lastFiveHourPct -lt 95 -and $pct -ge 100 -and $script:notifiedFullCycle -ne $cycleKey) {
+        $script:notifiedFullCycle = $cycleKey
+        Show-QuotaNotification $l.alertFullTitle $l.alertFullBody "Info"
+    }
+    $script:lastFiveHourPct = $pct
+}
+
+function Apply-Language([string]$langCode) {
+    if ($langCode -in $script:ValidLangs) { $cfg.lang = $langCode }
+    $l = Get-L
+
+    $menuRefresh.Header   = $l.mRefresh
+    $menuTokenView.Header = $l.mView
+    $menuLang.Header      = $l.mLang
+    $menuTheme.Header     = $l.mTheme
+    $themeMenuMap["auto"].Header  = $l.mThemeAuto
+    $themeMenuMap["light"].Header = $l.mThemeLight
+    $themeMenuMap["dark"].Header  = $l.mThemeDark
+    $menuNotify.Header    = $l.mNotify
+    $menuStartup.Header   = $l.mStartup
+    $menuResetPos.Header  = $l.mReset
+    $menuExit.Header      = $l.mExit
+
+    foreach ($k in $langMenuMap.Keys) {
+        $langMenuMap[$k].IsChecked = ($k -eq $cfg.lang)
+    }
+    $menuNotify.IsChecked  = [bool]$cfg.notifications
+    $menuStartup.IsChecked = (Test-StartupEnabled)
+
+    $tipTitle.Text       = $l.tipTitle
+    $tipG1L2.Text        = $l.lblWeek
+    $tipG2L2.Text        = $l.lblWeek
+    $pool2Label.Text     = $l.lblWeek
+    $donutCenterLbl.Text = $l.donutLbl
+    $legCacheLbl.Text    = $l.legCache
+    $legInputLbl.Text    = $l.legInput
+    $legOutputLbl.Text   = $l.legOutput
+    $tipSessionLbl.Text  = $l.sessLbl
+    $tipSparkLbl.Text    = $l.sparkLbl
+}
+
+$script:lastAppliedResolvedTheme = ""
+function Apply-Theme([string]$themeName) {
+    if ($themeName -in @("auto", "light", "dark")) { $cfg.theme = $themeName }
+    foreach ($k in $themeMenuMap.Keys) {
+        $themeMenuMap[$k].IsChecked = ($k -eq $cfg.theme)
+    }
+    $resolved = Get-ResolvedTheme
+    $script:lastAppliedResolvedTheme = $resolved
+    $isDark = ($resolved -eq "dark")
+    if ($isDark) {
+        $bg = New-Object System.Windows.Media.LinearGradientBrush
+        $bg.StartPoint = New-Object System.Windows.Point(0, 0)
+        $bg.EndPoint   = New-Object System.Windows.Point(0, 1)
+        $bg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#F2202025"), 0)))
+        $bg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#F2141418"), 1)))
+        $mainPill.Background = $bg
+        $mainPill.BorderBrush = New-Brush "#3F3F46"
+        $pillShadow.Opacity = 0.28
+        $pillDivider.Background = New-Brush "#32323A"
+        $totalLabelTxt.Foreground = New-Brush "#A1A1AA"
+        $totalNumTxt.Foreground   = New-Brush "#FAFAFA"
+        $totalUnitTxt.Foreground  = New-Brush "#A1A1AA"
+        $pool1Label.Foreground = New-Brush "#A1A1AA"
+        $pool2Label.Foreground = New-Brush "#A1A1AA"
+        $pool1Track.Background = New-Brush "#2E2E35"
+        $pool2Track.Background = New-Brush "#2E2E35"
+        $pool1Reset.Foreground = New-Brush "#71717A"
+        $pool2Reset.Foreground = New-Brush "#71717A"
+
+        $tipBg = New-Object System.Windows.Media.LinearGradientBrush
+        $tipBg.StartPoint = New-Object System.Windows.Point(0, 0)
+        $tipBg.EndPoint   = New-Object System.Windows.Point(0, 1)
+        $tipBg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#EE1E1E24"), 0)))
+        $tipBg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#E4121216"), 1)))
+        $tipCard.Background = $tipBg
+        $tipCard.BorderBrush = New-Brush "#44444D"
+        $tipTitle.Foreground = New-Brush "#FAFAFA"
+        $tipModelBadge.Background = New-Brush "#1E293B"
+        $tipModelBadge.BorderBrush = New-Brush "#334155"
+        $tipModelTxt.Foreground = New-Brush "#60A5FA"
+        $tipDiv1.Background = New-Brush "#27272A"
+        $tipDiv2.Background = New-Brush "#27272A"
+        $tipG1Name.Foreground = New-Brush "#E4E4E7"
+        $tipG2Name.Foreground = New-Brush "#E4E4E7"
+        foreach ($tb in @($tipG1V1, $tipG1V2, $tipG2V1, $tipG2V2, $donutCenterVal, $legCacheVal, $legInputVal, $legOutputVal)) { $tb.Foreground = New-Brush "#F4F4F5" }
+        foreach ($tr in @($tipG1T1, $tipG1T2, $tipG2T1, $tipG2T2)) { $tr.Background = New-Brush "#27272A" }
+        $donutTrack.Stroke = New-Brush "#27272A"
+        $tipSessionStrip.Background = New-Brush "#C8202026"
+        $tipSessionStrip.BorderBrush = New-Brush "#2E2E36"
+        $tipSessionVal.Foreground = New-Brush "#E4E4E7"
+        $tipTodayTxt.Foreground = New-Brush "#34D399"
+        $tipCostDiv.Background = New-Brush "#2E2E36"
+        $tipTotalCostTxt.Foreground = New-Brush "#E4E4E7"
+        $tipSavedCostTxt.Foreground = New-Brush "#34D399"
+        $deltaBadge.Background = New-Brush "#E6064E3B"
+        $deltaBadge.BorderBrush = New-Brush "#10B981"
+        $deltaTxt.Foreground = New-Brush "#6EE7B7"
+    } else {
+        $bg = New-Object System.Windows.Media.LinearGradientBrush
+        $bg.StartPoint = New-Object System.Windows.Point(0, 0)
+        $bg.EndPoint   = New-Object System.Windows.Point(0, 1)
+        $bg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#FCFFFFFF"), 0)))
+        $bg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#F6F8FAFC"), 1)))
+        $mainPill.Background = $bg
+        $mainPill.BorderBrush = New-Brush "#D8E0E8"
+        $pillShadow.Opacity = 0.08
+        $pillDivider.Background = New-Brush "#E2E8F0"
+        $totalLabelTxt.Foreground = New-Brush "#64748B"
+        $totalNumTxt.Foreground   = New-Brush "#0F172A"
+        $totalUnitTxt.Foreground  = New-Brush "#64748B"
+        $pool1Label.Foreground = New-Brush "#64748B"
+        $pool2Label.Foreground = New-Brush "#64748B"
+        $pool1Track.Background = New-Brush "#E8EDF2"
+        $pool2Track.Background = New-Brush "#E8EDF2"
+        $pool1Reset.Foreground = New-Brush "#94A3B8"
+        $pool2Reset.Foreground = New-Brush "#94A3B8"
+
+        $tipBg = New-Object System.Windows.Media.LinearGradientBrush
+        $tipBg.StartPoint = New-Object System.Windows.Point(0, 0)
+        $tipBg.EndPoint   = New-Object System.Windows.Point(0, 1)
+        $tipBg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#F2FFFFFF"), 0)))
+        $tipBg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#E6F4F7FB"), 1)))
+        $tipCard.Background = $tipBg
+        $tipCard.BorderBrush = New-Brush "#D8E2EE"
+        $tipTitle.Foreground = New-Brush "#0F172A"
+        $tipModelBadge.Background = New-Brush "#EFF6FF"
+        $tipModelBadge.BorderBrush = New-Brush "#DBEAFE"
+        $tipModelTxt.Foreground = New-Brush "#2563EB"
+        $tipDiv1.Background = New-Brush "#EEF2F6"
+        $tipDiv2.Background = New-Brush "#EEF2F6"
+        $tipG1Name.Foreground = New-Brush "#334155"
+        $tipG2Name.Foreground = New-Brush "#334155"
+        foreach ($tb in @($tipG1V1, $tipG1V2, $tipG2V1, $tipG2V2, $donutCenterVal, $legCacheVal, $legInputVal, $legOutputVal)) { $tb.Foreground = New-Brush "#0F172A" }
+        foreach ($tr in @($tipG1T1, $tipG1T2, $tipG2T1, $tipG2T2)) { $tr.Background = New-Brush "#E8EDF2" }
+        $donutTrack.Stroke = New-Brush "#EEF2F6"
+        $tipSessionStrip.Background = New-Brush "#CCFFFFFF"
+        $tipSessionStrip.BorderBrush = New-Brush "#E5ECF3"
+        $tipSessionVal.Foreground = New-Brush "#334155"
+        $tipTodayTxt.Foreground = New-Brush "#0F766E"
+        $tipCostDiv.Background = New-Brush "#E9EFF5"
+        $tipTotalCostTxt.Foreground = New-Brush "#334155"
+        $tipSavedCostTxt.Foreground = New-Brush "#059669"
+        $deltaBadge.Background = New-Brush "#F0ECFDF5"
+        $deltaBadge.BorderBrush = New-Brush "#A7F3D0"
+        $deltaTxt.Foreground = New-Brush "#059669"
+    }
+}
+
+# Subtle hover elevation micro-interaction + interactive HoverPopup trigger
+$mainPill.Add_MouseEnter({
+    $script:popupCloseTimer.Stop()
+    if (-not $hoverPopup.IsOpen) { $script:popupOpenTimer.Start() }
+    if ((Get-ResolvedTheme) -eq "dark") {
+        $mainPill.BorderBrush = New-Brush "#52525B"
+        $pillShadow.Opacity = 0.38
+    } else {
+        $mainPill.BorderBrush = New-Brush "#B8C4D4"
+        $pillShadow.Opacity = 0.14
+    }
+})
+$mainPill.Add_MouseLeave({
+    $script:popupOpenTimer.Stop()
+    $script:popupCloseTimer.Start()
+    if ((Get-ResolvedTheme) -eq "dark") {
+        $mainPill.BorderBrush = New-Brush "#3F3F46"
+        $pillShadow.Opacity = 0.28
+    } else {
+        $mainPill.BorderBrush = New-Brush "#D8E0E8"
+        $pillShadow.Opacity = 0.08
+    }
+})
+
+# Apply WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE after handle is created
+$script:overlayHwnd = [IntPtr]::Zero
+$window.Add_SourceInitialized({
+    $helper = New-Object System.Windows.Interop.WindowInteropHelper($window)
+    $script:overlayHwnd = $helper.Handle
+    $exStyle = [OverlayNative]::GetWindowLong($script:overlayHwnd, [OverlayNative]::GWL_EXSTYLE)
+    [void][OverlayNative]::SetWindowLong($script:overlayHwnd, [OverlayNative]::GWL_EXSTYLE, ($exStyle -bor [OverlayNative]::WS_EX_TOOLWINDOW -bor [OverlayNative]::WS_EX_NOACTIVATE))
+})
+
+function Switch-TokenView {
+    $order = @("total", "today", "costToday", "costTotal", "session")
+    $idx = [Array]::IndexOf($order, $cfg.tokenView)
+    $cfg.tokenView = $order[($idx + 1) % $order.Count]
+    Save-OverlayConfig
+    if ($null -ne $script:lastData) {
+        Render-TokenDisplay $script:lastData -Animate
+    }
+}
+
+# Drag support + click on left token area cycles 累计 -> 今日 -> 会话
+$script:lastTargetRightDip = $null
+$script:lastTargetTopDip = $null
+$script:isDragging = $false
+$window.Add_MouseLeftButtonDown({
+    param($s, $e)
+    if ($e.LeftButton -eq [System.Windows.Input.MouseButtonState]::Pressed) {
+        $startLeft = $window.Left
+        $startTop  = $window.Top
+        $ptInToken = $e.GetPosition($tokenClickArea)
+        $clickedTokenArea = ($ptInToken.X -ge 0 -and $ptInToken.Y -ge 0 -and $ptInToken.X -le $tokenClickArea.ActualWidth -and $ptInToken.Y -le $tokenClickArea.ActualHeight)
+        $script:popupOpenTimer.Stop()
+        $hoverPopup.IsOpen = $false
+        $script:isDragging = $true
+        try { $window.DragMove() } catch {}
+        $script:isDragging = $false
+        $moved = [Math]::Abs($window.Left - $startLeft) + [Math]::Abs($window.Top - $startTop)
+        if ($moved -lt 2.0 -and $clickedTokenArea) {
+            Switch-TokenView
+            return
+        }
+        if ($moved -ge 2.0 -and $null -ne $script:lastTargetRightDip -and $null -ne $script:lastTargetTopDip) {
+            $cfg.offsetRight = [Math]::Max(0, $script:lastTargetRightDip - ($window.Left + $window.ActualWidth))
+            $cfg.offsetTop   = $window.Top - $script:lastTargetTopDip
+            Save-OverlayConfig
+        }
+    }
+})
+
+# Async data fetch (non-blocking UI, on-demand + 8-minute idle refresh)
+$script:fetchProc = $null
+$script:brainDir = Join-Path $env:USERPROFILE ".gemini\antigravity\brain"
+$script:lastTranscriptSig = ""
+$script:lastFetchUtc = [DateTime]::MinValue
+$script:idleRefreshSeconds = 480
+$script:lastData = $null
+
+function Get-TranscriptSignature {
+    try {
+        if (-not [System.IO.Directory]::Exists($script:brainDir)) { return "" }
+        $sb = New-Object System.Text.StringBuilder
+        foreach ($dir in [System.IO.Directory]::GetDirectories($script:brainDir)) {
+            $tPath = [System.IO.Path]::Combine($dir, ".system_generated", "logs", "transcript.jsonl")
+            if ([System.IO.File]::Exists($tPath)) {
+                $fi = New-Object System.IO.FileInfo($tPath)
+                [void]$sb.Append($fi.Length).Append(':').Append($fi.LastWriteTimeUtc.Ticks).Append(';')
+            }
+        }
+        return $sb.ToString()
+    } catch {
+        return ""
+    }
+}
+
+function Start-DataFetch {
+    param([switch]$Force)
+    if ($null -ne $script:fetchProc -and -not $script:fetchProc.HasExited) { return }
+    try {
+        Set-PulseMode "fetching" "#3B82F6"
+        $script:lastTranscriptSig = Get-TranscriptSignature
+        $script:lastFetchUtc = [DateTime]::UtcNow
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = "node"
+        $psi.Arguments = if ($Force) { "`"$fetchScript`" --force" } else { "`"$fetchScript`"" }
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $p = New-Object System.Diagnostics.Process
+        $p.StartInfo = $psi
+        [void]$p.Start()
+        $script:fetchProc = $p
+    } catch {}
+}
+
+function New-ArcGeometry([double]$cx, [double]$cy, [double]$r, [double]$startDeg, [double]$sweepDeg) {
+    if ($sweepDeg -le 0.1) { return $null }
+    $clamped = [Math]::Min(359.5, $sweepDeg)
+    $startRad = ($startDeg - 90.0) * [Math]::PI / 180.0
+    $endRad   = ($startDeg + $clamped - 90.0) * [Math]::PI / 180.0
+    $x1 = $cx + $r * [Math]::Cos($startRad)
+    $y1 = $cy + $r * [Math]::Sin($startRad)
+    $x2 = $cx + $r * [Math]::Cos($endRad)
+    $y2 = $cy + $r * [Math]::Sin($endRad)
+
+    $fig = New-Object System.Windows.Media.PathFigure
+    $fig.StartPoint = New-Object System.Windows.Point($x1, $y1)
+    $fig.IsClosed = $false
+    $seg = New-Object System.Windows.Media.ArcSegment
+    $seg.Point = New-Object System.Windows.Point($x2, $y2)
+    $seg.Size = New-Object System.Windows.Size($r, $r)
+    $seg.IsLargeArc = ($clamped -gt 180.0)
+    $seg.SweepDirection = [System.Windows.Media.SweepDirection]::Clockwise
+    $fig.Segments.Add($seg)
+
+    $geo = New-Object System.Windows.Media.PathGeometry
+    $geo.Figures.Add($fig)
+    return $geo
+}
+
+function Update-DonutChart([double]$cacheVal, [double]$inputVal, [double]$outputVal) {
+    $total = $cacheVal + $inputVal + $outputVal
+    if ($total -le 0) {
+        $donutArcCache.Data  = $null
+        $donutArcInput.Data  = $null
+        $donutArcOutput.Data = $null
+        return
+    }
+    $items = @(
+        @{ path = $donutArcCache;  val = $cacheVal },
+        @{ path = $donutArcInput;  val = $inputVal },
+        @{ path = $donutArcOutput; val = $outputVal }
+    )
+    $active = @($items | Where-Object { $_.val -gt 0 })
+    foreach ($it in $items) {
+        if ($it.val -le 0) { $it.path.Data = $null }
+    }
+    if ($active.Count -eq 1) {
+        $active[0].path.Data = New-ArcGeometry 42.0 42.0 34.0 0.0 359.5
+        return
+    }
+    $gapDeg = 14.0
+    $minSweep = 4.0
+    $avail = 360.0 - ($gapDeg * $active.Count)
+    $sweeps = @()
+    foreach ($it in $active) {
+        $s = $avail * ($it.val / $total)
+        if ($s -lt $minSweep) { $s = $minSweep }
+        $sweeps += $s
+    }
+    $sumS = ($sweeps | Measure-Object -Sum).Sum
+    if ([Math]::Abs($sumS - $avail) -gt 0.01) {
+        $maxIdx = 0
+        for ($i = 1; $i -lt $sweeps.Count; $i++) {
+            if ($sweeps[$i] -gt $sweeps[$maxIdx]) { $maxIdx = $i }
+        }
+        $sweeps[$maxIdx] = [Math]::Max($minSweep, $sweeps[$maxIdx] - ($sumS - $avail))
+    }
+    $curDeg = $gapDeg / 2.0
+    for ($i = 0; $i -lt $active.Count; $i++) {
+        $active[$i].path.Data = New-ArcGeometry 42.0 42.0 34.0 $curDeg $sweeps[$i]
+        $curDeg += $sweeps[$i] + $gapDeg
+    }
+}
+
+function Format-CompactCenter([double]$n) {
+    $style = (Get-L).tokStyle
+    if ($style -eq "cjk") {
+        if ($n -ge 1e8) { return "$([Math]::Round($n / 1e8, 2))亿" }
+        if ($n -ge 1e4) { return "$([Math]::Round($n / 1e4, 0))万" }
+        return "$([Math]::Round($n, 0))"
+    } elseif ($style -eq "cjk-tw") {
+        if ($n -ge 1e8) { return "$([Math]::Round($n / 1e8, 2))億" }
+        if ($n -ge 1e4) { return "$([Math]::Round($n / 1e4, 0))萬" }
+        return "$([Math]::Round($n, 0))"
+    } elseif ($style -eq "cjk-ja") {
+        if ($n -ge 1e8) { return "$([Math]::Round($n / 1e8, 2))億" }
+        if ($n -ge 1e4) { return "$([Math]::Round($n / 1e4, 0))万" }
+        return "$([Math]::Round($n, 0))"
+    } else {
+        if ($n -ge 1e9) { return "{0:F1}B" -f ($n / 1e9) }
+        if ($n -ge 1e6) { return "{0:F1}M" -f ($n / 1e6) }
+        if ($n -ge 1e3) { return "{0:F0}K" -f ($n / 1e3) }
+        return "$([Math]::Round($n, 0))"
+    }
+}
+
+function Set-TipBar([System.Windows.Controls.Border]$bar, [System.Windows.Controls.TextBlock]$valTb, $item, [System.Windows.Controls.Border]$paceTick = $null) {
+    if ($null -ne $item -and $null -ne $item.pct) {
+        $pct = [Math]::Max(0, [Math]::Min(100, [double]$item.pct))
+        $bar.Width = [Math]::Round(144.0 * $pct / 100.0, 1)
+        $bar.Background = Get-BarGradient $pct
+        $r = if ($item.reset) { " · $($item.reset)" } else { "" }
+        $valTb.Text = "$([int]$pct)%$r"
+        Set-PaceTick $paceTick 144.0 $item
+    } else {
+        $bar.Width = 0
+        $bar.Background = New-Brush "#94A3B8"
+        $valTb.Text = "--"
+        Set-PaceTick $paceTick 144.0 $null
+    }
+}
+
+function Apply-StateJson([string]$jsonText) {
+    if ([string]::IsNullOrWhiteSpace($jsonText)) { return }
+    try {
+        $d = $jsonText | ConvertFrom-Json
+    } catch {
+        return
+    }
+    $script:lastData = $d
+
+    $l = Get-L
+
+    # Detect token & USD cost increment for zero-layout-impact floating delta badge
+    if ($null -ne $d.totalTokens) {
+        $curTot = [double]$d.totalTokens
+        $curCostUsd = if ($null -ne $d.totalCostUsd) { [double]$d.totalCostUsd } elseif ($null -ne $d.totalCostCny) { [double]$d.totalCostCny / 7.25 } else { 0.0 }
+        if ($null -ne $script:prevTotalTokens -and $curTot -gt $script:prevTotalTokens) {
+            $dCostUsd = if ($null -ne $script:prevTotalCostUsd -and $curCostUsd -gt $script:prevTotalCostUsd) { $curCostUsd - $script:prevTotalCostUsd } else { 0.0 }
+            Show-TokenDelta ($curTot - $script:prevTotalTokens) $dCostUsd
+        }
+        $script:prevTotalTokens  = $curTot
+        $script:prevTotalCostUsd = $curCostUsd
+    }
+
+    # Render active token view (localized label + unit / currency)
+    Render-TokenDisplay $d
+
+    # Row 1: Five Hour Limit Remaining (5h) + Time-Pacing Marker
+    $fh = $d.fiveHour
+    $pool1Label.Text = "5h"
+    $healthPct = 100.0
+    if ($null -ne $fh -and $null -ne $fh.pct) {
+        $pct1 = [Math]::Max(0, [Math]::Min(100, [double]$fh.pct))
+        $healthPct = [Math]::Min($healthPct, $pct1)
+        Animate-BarWidth $pool1Bar ([Math]::Round(84.0 * $pct1 / 100.0, 1))
+        $pool1Bar.Background = Get-BarGradient $pct1
+        $pool1Pct.Text = "$([int]$pct1)%"
+        $pool1Pct.Foreground = Get-PctTextBrush $pct1
+        $pool1Reset.Text = if ($fh.reset) { $fh.reset } else { "" }
+        Set-PaceTick $pool1PaceTick 84.0 $fh
+    } else {
+        Animate-BarWidth $pool1Bar 0
+        $pool1Pct.Text = "--"
+        $pool1Reset.Text = ""
+        Set-PaceTick $pool1PaceTick 84.0 $null
+    }
+
+    # Row 2: Weekly Limit Remaining + Time-Pacing Marker
+    $wk = $d.weekly
+    $pool2Row.Visibility = [System.Windows.Visibility]::Visible
+    $pool2Label.Text = $l.lblWeek
+    if ($null -ne $wk -and $null -ne $wk.pct) {
+        $pct2 = [Math]::Max(0, [Math]::Min(100, [double]$wk.pct))
+        $healthPct = [Math]::Min($healthPct, $pct2)
+        Animate-BarWidth $pool2Bar ([Math]::Round(84.0 * $pct2 / 100.0, 1))
+        $pool2Bar.Background = Get-BarGradient $pct2
+        $pool2Pct.Text = "$([int]$pct2)%"
+        $pool2Pct.Foreground = Get-PctTextBrush $pct2
+        $pool2Reset.Text = if ($wk.reset) { $wk.reset } else { "" }
+        Set-PaceTick $pool2PaceTick 84.0 $wk
+    } else {
+        Animate-BarWidth $pool2Bar 0
+        $pool2Bar.Background = New-Brush "#94A3B8"
+        $pool2Pct.Text = "--"
+        $pool2Pct.Foreground = New-Brush "#94A3B8"
+        $pool2Reset.Text = $l.syncing
+        Set-PaceTick $pool2PaceTick 84.0 $null
+    }
+
+    # Check 5h quota alerts (<15% / refilled to 100%, once per reset cycle)
+    Check-QuotaAlerts $fh
+
+    # Update Living Pulse Dot based on health & recent activity
+    $dotHex = if ($healthPct -ge 50) { "#10B981" } elseif ($healthPct -ge 20) { "#F59E0B" } else { "#EF4444" }
+    if ($d.error) {
+        Set-PulseMode "low" "#F59E0B"
+    } elseif ($healthPct -lt 20) {
+        Set-PulseMode "low" $dotHex
+    } elseif ($d.isActive) {
+        Set-PulseMode "active" $dotHex
+    } else {
+        Set-PulseMode "idle" $dotHex
+    }
+
+    # Populate custom rich tooltip card
+    $tipModelTxt.Text = if ($d.currentModel) { $d.currentModel } else { "--" }
+    $groups = @($d.usageGroups)
+    if ($groups.Count -ge 1) {
+        $tipG1Name.Text = $groups[0].name
+        Set-TipBar $tipG1B1 $tipG1V1 $groups[0].fiveHour $tipG1P1
+        Set-TipBar $tipG1B2 $tipG1V2 $groups[0].weekly $tipG1P2
+    }
+    if ($groups.Count -ge 2) {
+        $tipG2Panel.Visibility = [System.Windows.Visibility]::Visible
+        $tipG2Name.Text = $groups[1].name
+        Set-TipBar $tipG2B1 $tipG2V1 $groups[1].fiveHour $tipG2P1
+        Set-TipBar $tipG2B2 $tipG2V2 $groups[1].weekly $tipG2P2
+    } else {
+        $tipG2Panel.Visibility = [System.Windows.Visibility]::Collapsed
+    }
+
+    # Populate Segmented Donut Chart + 3-Row Legend + Session Strip + 7-Day Sparkline
+    $tAll = if ($null -ne $d.totalTokens) { [double]$d.totalTokens } else { 0.0 }
+    $tCache = if ($null -ne $d.totalCache) { [double]$d.totalCache } else { 0.0 }
+    $tIn = if ($null -ne $d.totalInput) { [double]$d.totalInput } else { 0.0 }
+    $tOut = if ($null -ne $d.totalOutput) { [double]$d.totalOutput } else { 0.0 }
+    $sumParts = $tCache + $tIn + $tOut
+    if ($sumParts -le 0 -and $tAll -gt 0) { $tCache = $tAll; $sumParts = $tAll }
+
+    $donutCenterVal.Text = if ($tAll -gt 0) { Format-CompactCenter $tAll } else { "--" }
+    Update-DonutChart $tCache $tIn $tOut
+
+    $legCacheVal.Text  = if ($tCache -gt 0) { Format-Tokens $tCache } else { "0" }
+    $legInputVal.Text  = if ($tIn -gt 0)    { Format-Tokens $tIn }    else { "0" }
+    $legOutputVal.Text = if ($tOut -gt 0)   { Format-Tokens $tOut }   else { "0" }
+    if ($sumParts -gt 0) {
+        $legCachePct.Text  = "{0:F1}%" -f (100.0 * $tCache / $sumParts)
+        $legInputPct.Text  = "{0:F1}%" -f (100.0 * $tIn    / $sumParts)
+        $legOutputPct.Text = "{0:F1}%" -f (100.0 * $tOut   / $sumParts)
+    } else {
+        $legCachePct.Text = "--%"
+        $legInputPct.Text = "--%"
+        $legOutputPct.Text = "--%"
+    }
+
+    $sessTokensVal = if ($null -ne $d.sessionTokens) { [double]$d.sessionTokens } else { 0.0 }
+    $sessUsd  = if ($null -ne $d.sessionCostUsd) { [double]$d.sessionCostUsd } elseif ($null -ne $d.sessionCostCny) { [double]$d.sessionCostCny / 7.25 } else { 0.0 }
+    $todayVal = if ($null -ne $d.todayTokens)    { [double]$d.todayTokens }    else { 0.0 }
+    $todayUsd = if ($null -ne $d.todayCostUsd)   { [double]$d.todayCostUsd }   elseif ($null -ne $d.todayCostCny)   { [double]$d.todayCostCny / 7.25 }   else { 0.0 }
+    $totalUsd = if ($null -ne $d.totalCostUsd)   { [double]$d.totalCostUsd }   elseif ($null -ne $d.totalCostCny)   { [double]$d.totalCostCny / 7.25 }   else { 0.0 }
+    $savedUsd = if ($null -ne $d.cacheSavedUsd)  { [double]$d.cacheSavedUsd }  elseif ($null -ne $d.cacheSavedCny)  { [double]$d.cacheSavedCny / 7.25 }  else { 0.0 }
+
+    $sessFmt = if ($sessTokensVal -gt 0) { Format-Tokens $sessTokensVal } else { "--" }
+    $sessCostFmt = if ($sessUsd -gt 0) { " · $(Format-Currency $sessUsd)" } else { "" }
+    $convFmt = [string]::Format($l.fmtSessions, $d.conversations)
+    $tipSessionVal.Text = "$sessFmt$sessCostFmt · $convFmt"
+
+    Update-Sparkline $d.dailySparkline (Format-Tokens $todayVal) (Format-Currency $todayUsd)
+    $tipTotalCostTxt.Text = [string]::Format($l.fmtEstTotal, (Format-Currency $totalUsd))
+    $tipSavedCostTxt.Text = if ($savedUsd -gt 0) { [string]::Format($l.fmtSaved, (Format-Currency $savedUsd)) } else { "" }
+
+    $footer = [string]::Format($l.fmtFooter, $d.updatedAt, $d.weeklyUpdatedAt)
+    if ($d.error) { $footer = "$footer`n$($l.errPrefix)$($d.error)" }
+    $tipFooter.Text = $footer
+}
+
+# Context menu actions
+$menuRefresh.Add_Click({ Start-DataFetch -Force })
+$menuTokenView.Add_Click({ Switch-TokenView })
+foreach ($langKey in @($langMenuMap.Keys)) {
+    $mi = $langMenuMap[$langKey]
+    $mi.Tag = $langKey
+    $mi.Add_Click({
+        param($sender, $e)
+        $chosen = [string]$sender.Tag
+        Apply-Language $chosen
+        Save-OverlayConfig
+        if ($null -ne $script:lastData) {
+            Apply-StateJson ($script:lastData | ConvertTo-Json -Depth 6)
+        }
+    })
+}
+foreach ($tKey in @($themeMenuMap.Keys)) {
+    $tmi = $themeMenuMap[$tKey]
+    $tmi.Tag = $tKey
+    $tmi.Add_Click({
+        param($sender, $e)
+        Apply-Theme ([string]$sender.Tag)
+        Save-OverlayConfig
+        if ($null -ne $script:lastData) {
+            Apply-StateJson ($script:lastData | ConvertTo-Json -Depth 6)
+        }
+    })
+}
+$menuNotify.Add_Click({
+    $cfg.notifications = [bool]$menuNotify.IsChecked
+    Save-OverlayConfig
+})
+$menuStartup.Add_Click({
+    Set-StartupEnabled ([bool]$menuStartup.IsChecked)
+})
+$menuResetPos.Add_Click({
+    $cfg.offsetRight = $defaultOffsetRight
+    $cfg.offsetTop   = $defaultOffsetTop
+    Save-OverlayConfig
+})
+$menuExit.Add_Click({
+    $window.Close()
+})
+
+# Track Antigravity window & poll async node output
+$script:tickCount = 0
+$script:menuOpen = $false
+$window.ContextMenu.Add_Opened({
+    $script:menuOpen = $true
+    $script:popupOpenTimer.Stop()
+    $hoverPopup.IsOpen = $false
+})
+$window.ContextMenu.Add_Closed({ $script:menuOpen = $false })
+
+$script:targetHwnd = [IntPtr]::Zero
+$script:ownedHwnd  = [IntPtr]::Zero
+$trackTimer = New-Object System.Windows.Threading.DispatcherTimer
+$trackTimer.Interval = [TimeSpan]::FromMilliseconds(150)
+$trackTimer.Add_Tick({
+    # Harvest async fetch result if ready
+    if ($null -ne $script:fetchProc -and $script:fetchProc.HasExited) {
+        try {
+            $out = $script:fetchProc.StandardOutput.ReadToEnd()
+            Apply-StateJson $out
+        } catch {}
+        try { $script:fetchProc.Dispose() } catch {}
+        $script:fetchProc = $null
+    }
+
+    # Check every ~3s (20 * 150ms): refresh on transcript change, OS theme change, or idle interval
+    $script:tickCount++
+    if ($script:tickCount -ge 20) {
+        $script:tickCount = 0
+        if ($cfg.theme -eq "auto") {
+            $curSysTheme = Get-SystemTheme
+            if ($curSysTheme -ne $script:lastAppliedResolvedTheme) {
+                Apply-Theme "auto"
+                if ($null -ne $script:lastData) {
+                    Apply-StateJson ($script:lastData | ConvertTo-Json -Depth 6)
+                }
+            }
+        }
+        $sig = Get-TranscriptSignature
+        $idleSec = ([DateTime]::UtcNow - $script:lastFetchUtc).TotalSeconds
+        if (($sig -ne $script:lastTranscriptSig) -or ($idleSec -ge $script:idleRefreshSeconds)) {
+            Start-DataFetch
+        }
+    }
+
+    if ($script:isDragging -or $script:menuOpen) { return }
+
+    # Prefer foreground Antigravity window; otherwise keep tracking last visible Antigravity window
+    $fg = [OverlayNative]::GetForegroundWindow()
+    if ($fg -ne [IntPtr]::Zero -and $fg -ne $script:overlayHwnd) {
+        [uint32]$fgPid = 0
+        [void][OverlayNative]::GetWindowThreadProcessId($fg, [ref]$fgPid)
+        if ($fgPid -gt 0) {
+            try {
+                $proc = [System.Diagnostics.Process]::GetProcessById([int]$fgPid)
+                if ($proc.ProcessName -eq "Antigravity") {
+                    $script:targetHwnd = $fg
+                }
+            } catch {}
+        }
+    }
+
+    if ($script:targetHwnd -eq [IntPtr]::Zero -or -not [OverlayNative]::IsWindow($script:targetHwnd) -or -not [OverlayNative]::IsWindowVisible($script:targetHwnd)) {
+        $script:targetHwnd = [OverlayNative]::FindAntigravityWindow()
+    }
+
+    if ($script:targetHwnd -eq [IntPtr]::Zero -or [OverlayNative]::IsIconic($script:targetHwnd) -or -not [OverlayNative]::IsWindowVisible($script:targetHwnd)) {
+        if ($hoverPopup.IsOpen) { $hoverPopup.IsOpen = $false }
+        if ($window.Opacity -gt 0) {
+            $window.Opacity = 0
+            $window.IsHitTestVisible = $false
+            $window.Left = -10000
+            $window.Top = -10000
+        }
+        return
+    }
+
+    if ($script:overlayHwnd -ne [IntPtr]::Zero -and $script:ownedHwnd -ne $script:targetHwnd) {
+        try {
+            [OverlayNative]::SetOwner($script:overlayHwnd, $script:targetHwnd)
+            $script:ownedHwnd = $script:targetHwnd
+        } catch {}
+    }
+
+    $rect = New-Object OverlayNative+RECT
+    if (-not [OverlayNative]::TryGetFrameRect($script:targetHwnd, [ref]$rect)) { return }
+
+    $scaleX = 1.0
+    $scaleY = 1.0
+    try {
+        $src = [System.Windows.PresentationSource]::FromVisual($window)
+        if ($null -ne $src -and $null -ne $src.CompositionTarget) {
+            $m = $src.CompositionTarget.TransformToDevice
+            if ($m.M11 -gt 0) { $scaleX = $m.M11 }
+            if ($m.M22 -gt 0) { $scaleY = $m.M22 }
+        } else {
+            $d = [OverlayNative]::GetDpiForWindow($script:targetHwnd)
+            if ($d -gt 0) { $scaleX = $d / 96.0; $scaleY = $d / 96.0 }
+        }
+    } catch {}
+
+    $targetRightDip = $rect.Right / $scaleX
+    $targetTopDip   = $rect.Top / $scaleY
+    $script:lastTargetRightDip = $targetRightDip
+    $script:lastTargetTopDip   = $targetTopDip
+
+    $w = if ($window.ActualWidth -gt 0) { $window.ActualWidth } else { 320.0 }
+    $newLeft = $targetRightDip - $cfg.offsetRight - $w
+    $newTop  = $targetTopDip + $cfg.offsetTop
+
+    if ([Math]::Abs($window.Left - $newLeft) -gt 0.5) { $window.Left = $newLeft }
+    if ([Math]::Abs($window.Top - $newTop) -gt 0.5)   { $window.Top  = $newTop }
+
+    if ($window.Opacity -lt 1) {
+        $window.Opacity = 1
+        $window.IsHitTestVisible = $true
+    }
+})
+
+$window.Add_Closed({
+    $trackTimer.Stop()
+    $script:popupOpenTimer.Stop()
+    $script:popupCloseTimer.Stop()
+    $script:notifyCleanupTimer.Stop()
+    if ($null -ne $script:notifyIcon) {
+        try { $script:notifyIcon.Visible = $false; $script:notifyIcon.Dispose() } catch {}
+    }
+    if ($null -ne $script:fetchProc -and -not $script:fetchProc.HasExited) {
+        try { $script:fetchProc.Kill() } catch {}
+    }
+})
+
+# Apply language, theme & preload cached state immediately before ShowDialog
+Apply-Language $cfg.lang
+Apply-Theme $cfg.theme
+$window.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
+$window.Left = -10000
+$window.Top = -10000
+$window.Opacity = 0
+$window.IsHitTestVisible = $false
+$lastStatePath = Join-Path $scriptDir "last-state.json"
+if (Test-Path $lastStatePath) {
+    try { Apply-StateJson (Get-Content $lastStatePath -Raw -Encoding UTF8) } catch {}
+}
+Start-DataFetch
+$trackTimer.Start()
+[void]$window.ShowDialog()

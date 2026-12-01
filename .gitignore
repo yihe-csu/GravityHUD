@@ -1,0 +1,9 @@
+# Local runtime state & personal caches (never commit)
+token-cache.json
+last-state.json
+overlay-config.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
