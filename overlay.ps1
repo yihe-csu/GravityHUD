@@ -3073,8 +3073,8 @@ $script:ecgTimer.Add_Tick({
 
 function Format-WorkElapsed([int]$secs, [bool]$settled = $false) {
     if ($secs -lt 0) { $secs = 0 }
-    $m = [Math]::Floor($secs / 60)
-    $s = $secs % 60
+    $m = [int][Math]::Floor($secs / 60)
+    $s = [int]($secs % 60)
     if ($settled) {
         if ($m -gt 0) { return "${m}m${s}s" }
         return "${s}s"
@@ -3269,6 +3269,8 @@ $script:morphSwapTimer.Add_Tick({
         $workEcgHead.Visibility = [System.Windows.Visibility]::Visible
         $workEcgHeadGlow.Visibility = [System.Windows.Visibility]::Visible
         $workPhaseLbl.Text = $l.workRunLbl
+        $initSec = if ($script:turnStartUtc -gt [DateTime]::MinValue) { [int][Math]::Max(0, [Math]::Floor(([DateTime]::UtcNow - $script:turnStartUtc).TotalSeconds)) } else { 0 }
+        $workTimerTxt.Text = Format-WorkElapsed $initSec $false
         Apply-WorkVisualStyle $true
         $ultraBgLayer.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0.96, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(240)))))
         $mainPill.BorderBrush = New-Brush "#A78BFA"
