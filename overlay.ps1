@@ -144,6 +144,8 @@ $cfg = @{
     lang          = (Get-DefaultLang)
     exchangeRate  = 0.0
     notifications = $true
+    workMode      = $true
+    ecgMode       = "cumulative"
     proxy         = ""
     pricing       = $null
 }
@@ -157,6 +159,8 @@ if (Test-Path $configPath) {
         if ($loaded.lang -in $script:ValidLangs) { $cfg.lang = [string]$loaded.lang }
         if ($null -ne $loaded.exchangeRate -and [double]$loaded.exchangeRate -gt 0) { $cfg.exchangeRate = [double]$loaded.exchangeRate }
         if ($null -ne $loaded.notifications) { $cfg.notifications = [bool]$loaded.notifications }
+        if ($null -ne $loaded.workMode) { $cfg.workMode = [bool]$loaded.workMode }
+        if ($loaded.ecgMode -in @("cumulative", "pulse")) { $cfg.ecgMode = [string]$loaded.ecgMode }
         if ($null -ne $loaded.proxy) { $cfg.proxy = [string]$loaded.proxy }
         if ($null -ne $loaded.pricing) { $cfg.pricing = $loaded.pricing }
     } catch {}
@@ -171,6 +175,8 @@ function Save-OverlayConfig {
             tokenView     = $cfg.tokenView
             lang          = $cfg.lang
             notifications = [bool]$cfg.notifications
+            workMode      = [bool]$cfg.workMode
+            ecgMode       = $cfg.ecgMode
         }
         if ($cfg.exchangeRate -gt 0) { $outCfg.exchangeRate = $cfg.exchangeRate }
         if (-not [string]::IsNullOrWhiteSpace($cfg.proxy)) { $outCfg.proxy = $cfg.proxy }
@@ -191,7 +197,9 @@ $script:I18N = @{
         fmtFooter = "5h 刷新 {0} · 周更新 {1} · 点数字切口径 · 左键拖动"; errPrefix = "提示："
         mRefresh = "立即刷新额度"; mView = "显示口径"; mViewTotal = "累计 Token"; mViewToday = "今日 Token"; mViewCostToday = "今日花费 (¥)"; mViewCostTotal = "累计花费 (¥)"; mViewSession = "当前会话"
         mLang = "语言 / Language"; mTheme = "外观主题"; mThemeAuto = "自动跟随系统"; mThemeLight = "白玉浅色"; mThemeDark = "暗黑曜石"
-        mNotify = "额度提醒"; mStartup = "开机自动启动"
+        mNotify = "额度提醒"; mWorkMode = "工作模式"; mStartup = "开机自动启动"
+        workRunLbl = "本轮"; workDoneLbl = "结算"
+        settleTitle = "本轮任务结算"; settleSteps = "{0} · {1} 步"; settleTokLbl = "本轮消耗"; settleCostLbl = "本轮花费"; settleCacheLbl = "缓存命中"; settleSpeedLbl = "平均速率"; settlePeak = "峰值 {0}"; settleFooter = "{0}s 后自动回归 · 移入减速"
         mReset = "还原默认位置"; mExit = "退出悬浮条"
         alertLowTitle = "Antigravity 5h 额度偏低"; alertLowBody = "当前剩余 {0}%（将于 {1} 后重置），建议放缓节奏或准备切换。"
         alertFullTitle = "Antigravity 5h 额度已回满"; alertFullBody = "当前 5h 额度已重置恢复至 100%，可以继续全速开发！"
@@ -206,7 +214,9 @@ $script:I18N = @{
         fmtFooter = "5h 刷新 {0} · 週更新 {1} · 點數字切口徑 · 左鍵拖曳"; errPrefix = "提示："
         mRefresh = "立即刷新額度"; mView = "顯示口徑"; mViewTotal = "累計 Token"; mViewToday = "今日 Token"; mViewCostToday = "今日花費 (NT$)"; mViewCostTotal = "累計花費 (NT$)"; mViewSession = "目前對話"
         mLang = "語言 / Language"; mTheme = "外觀主題"; mThemeAuto = "自動跟隨系統"; mThemeLight = "白玉淺色"; mThemeDark = "暗黑曜石"
-        mNotify = "額度提醒"; mStartup = "開機自動啟動"
+        mNotify = "額度提醒"; mWorkMode = "工作模式"; mStartup = "開機自動啟動"
+        workRunLbl = "本輪"; workDoneLbl = "結算"
+        settleTitle = "本輪任務結算"; settleSteps = "{0} · {1} 步"; settleTokLbl = "本輪消耗"; settleCostLbl = "本輪花費"; settleCacheLbl = "快取命中"; settleSpeedLbl = "平均速率"; settlePeak = "峰值 {0}"; settleFooter = "{0}s 後自動回歸 · 移入減速"
         mReset = "還原預設位置"; mExit = "結束懸浮條"
         alertLowTitle = "Antigravity 5h 額度偏低"; alertLowBody = "目前剩餘 {0}%（將於 {1} 後重置）。"
         alertFullTitle = "Antigravity 5h 額度已回滿"; alertFullBody = "目前 5h 額度已重置恢復至 100%，可以繼續開發！"
@@ -221,7 +231,9 @@ $script:I18N = @{
         fmtFooter = "5h {0} · Wk {1} · Click metric to switch · Drag to move"; errPrefix = "Note: "
         mRefresh = "Refresh Quota"; mView = "Display Mode"; mViewTotal = "Total Tokens"; mViewToday = "Today Tokens"; mViewCostToday = "Today Spend ($)"; mViewCostTotal = "Total Spend ($)"; mViewSession = "Latest Session"
         mLang = "Language / 语言"; mTheme = "Theme"; mThemeAuto = "Auto (System)"; mThemeLight = "White-Jade Light"; mThemeDark = "Obsidian Dark"
-        mNotify = "Quota Alerts"; mStartup = "Start with Windows"
+        mNotify = "Quota Alerts"; mWorkMode = "Live Run Mode"; mStartup = "Start with Windows"
+        workRunLbl = "Run"; workDoneLbl = "Done"
+        settleTitle = "Run Settlement"; settleSteps = "{0} · {1} steps"; settleTokLbl = "Turn Tokens"; settleCostLbl = "Turn Spend"; settleCacheLbl = "Cache Hit"; settleSpeedLbl = "Avg Speed"; settlePeak = "Peak {0}"; settleFooter = "Returns in {0}s · Hover to slow"
         mReset = "Reset Position"; mExit = "Exit Overlay"
         alertLowTitle = "Antigravity 5h Quota Low"; alertLowBody = "{0}% remaining (resets in {1})."
         alertFullTitle = "Antigravity 5h Quota Refilled"; alertFullBody = "Your 5h quota is back to 100% — ready to go!"
@@ -236,7 +248,9 @@ $script:I18N = @{
         fmtFooter = "5h {0} · Wk {1} · Click metric to switch · Drag to move"; errPrefix = "Note: "
         mRefresh = "Refresh Quota"; mView = "Display Mode"; mViewTotal = "Total Tokens"; mViewToday = "Today Tokens"; mViewCostToday = "Today Spend (€)"; mViewCostTotal = "Total Spend (€)"; mViewSession = "Latest Session"
         mLang = "Language / 语言"; mTheme = "Theme"; mThemeAuto = "Auto (System)"; mThemeLight = "White-Jade Light"; mThemeDark = "Obsidian Dark"
-        mNotify = "Quota Alerts"; mStartup = "Start with Windows"
+        mNotify = "Quota Alerts"; mWorkMode = "Live Run Mode"; mStartup = "Start with Windows"
+        workRunLbl = "Run"; workDoneLbl = "Done"
+        settleTitle = "Run Settlement"; settleSteps = "{0} · {1} steps"; settleTokLbl = "Turn Tokens"; settleCostLbl = "Turn Spend"; settleCacheLbl = "Cache Hit"; settleSpeedLbl = "Avg Speed"; settlePeak = "Peak {0}"; settleFooter = "Returns in {0}s · Hover to slow"
         mReset = "Reset Position"; mExit = "Exit Overlay"
         alertLowTitle = "Antigravity 5h Quota Low"; alertLowBody = "{0}% remaining (resets in {1})."
         alertFullTitle = "Antigravity 5h Quota Refilled"; alertFullBody = "Your 5h quota is back to 100% — ready to go!"
@@ -251,7 +265,9 @@ $script:I18N = @{
         fmtFooter = "5h更新 {0} · 週更新 {1} · クリックで切替 · ドラッグ移動"; errPrefix = "ヒント: "
         mRefresh = "今すぐ更新"; mView = "表示モード"; mViewTotal = "累計トークン"; mViewToday = "今日トークン"; mViewCostToday = "今日の換算 (¥)"; mViewCostTotal = "累計換算 (¥)"; mViewSession = "直近セッション"
         mLang = "言語 / Language"; mTheme = "テーマ"; mThemeAuto = "システムに従う"; mThemeLight = "ライト"; mThemeDark = "ダーク"
-        mNotify = "残量アラート"; mStartup = "Windows 起動時に実行"
+        mNotify = "残量アラート"; mWorkMode = "ワークモード"; mStartup = "Windows 起動時に実行"
+        workRunLbl = "今回"; workDoneLbl = "完了"
+        settleTitle = "今回タスク精算"; settleSteps = "{0} · {1} ステップ"; settleTokLbl = "今回消費"; settleCostLbl = "今回換算"; settleCacheLbl = "キャッシュ"; settleSpeedLbl = "平均速度"; settlePeak = "ピーク {0}"; settleFooter = "{0}秒後に戻る · ホバーで減速"
         mReset = "位置をリセット"; mExit = "オーバーレイを終了"
         alertLowTitle = "Antigravity 5h 残量低下"; alertLowBody = "残り {0}%（{1} 後にリセット）。"
         alertFullTitle = "Antigravity 5h 残量が回復"; alertFullBody = "5h 使用枠が 100% にリセットされました！"
@@ -266,7 +282,9 @@ $script:I18N = @{
         fmtFooter = "5h {0} · 주간 {1} · 클릭해 전환 · 드래그 이동"; errPrefix = "알림: "
         mRefresh = "지금 새로고침"; mView = "표시 모드"; mViewTotal = "누적 토큰"; mViewToday = "오늘 토큰"; mViewCostToday = "오늘 환산 (₩)"; mViewCostTotal = "누적 환산 (₩)"; mViewSession = "최근 세션"
         mLang = "언어 / Language"; mTheme = "테마"; mThemeAuto = "시스템 설정"; mThemeLight = "라이트"; mThemeDark = "다크"
-        mNotify = "할당량 알림"; mStartup = "Windows 시작 시 실행"
+        mNotify = "할당량 알림"; mWorkMode = "워크 모드"; mStartup = "Windows 시작 시 실행"
+        workRunLbl = "이번"; workDoneLbl = "완료"
+        settleTitle = "이번 작업 정산"; settleSteps = "{0} · {1}단계"; settleTokLbl = "이번 토큰"; settleCostLbl = "이번 환산"; settleCacheLbl = "캐시 적중"; settleSpeedLbl = "평균 속도"; settlePeak = "피크 {0}"; settleFooter = "{0}초 후 복귀 · 호버 시 감속"
         mReset = "위치 초기화"; mExit = "오버레이 종료"
         alertLowTitle = "Antigravity 5h 할당량 부족"; alertLowBody = "잔여 {0}% ({1} 후 초기화)."
         alertFullTitle = "Antigravity 5h 할당량 복구됨"; alertFullBody = "5h 할당량이 100%로 초기화되었습니다!"
@@ -464,6 +482,7 @@ function Get-L {
                 <MenuItem x:Name="ThemeDark" Header="暗黑曜石" IsCheckable="True" />
             </MenuItem>
             <Separator />
+            <MenuItem x:Name="MenuWorkMode" Header="工作模式" IsCheckable="True" />
             <MenuItem x:Name="MenuNotify" Header="额度提醒" IsCheckable="True" />
             <MenuItem x:Name="MenuStartup" Header="开机自动启动" IsCheckable="True" />
             <MenuItem x:Name="MenuResetPos" Header="还原默认位置" />
@@ -505,7 +524,18 @@ function Get-L {
                 <Border.Effect>
                     <DropShadowEffect Color="#0F172A" Opacity="0.15" BlurRadius="18" ShadowDepth="4" Direction="270" />
                 </Border.Effect>
-                <StackPanel>
+                <Grid>
+                    <!-- Linear/Raycast 1px top specular glass rim -->
+                    <Border x:Name="TipCardTopRim" Height="1" VerticalAlignment="Top" Margin="-13,-12,-13,0" IsHitTestVisible="False">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                <GradientStop Color="#00FFFFFF" Offset="0" />
+                                <GradientStop Color="#CCFFFFFF" Offset="0.5" />
+                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <StackPanel>
                             <!-- Header -->
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
@@ -525,83 +555,91 @@ function Get-L {
                             <Border x:Name="TipDiv1" Height="1" Background="#EEF2F6" Margin="0,0,0,9" />
 
                             <!-- Model Group 1: Gemini -->
-                            <StackPanel Margin="0,0,0,8">
+                            <StackPanel Margin="0,0,0,7">
                                 <TextBlock x:Name="TipG1Name" Text="Gemini Models"
-                                           FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,4" />
-                                <Grid Margin="0,0,0,3">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="154" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="TipG1L1" Text="5h" FontFamily="Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                    <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
-                                        <Border x:Name="TipG1T1" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
-                                            <Border x:Name="TipG1B1" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
-                                        </Border>
-                                        <Canvas Width="144" Height="9" IsHitTestVisible="False">
-                                            <Border x:Name="TipG1P1" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
-                                        </Canvas>
+                                           FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,3" />
+                                <Border x:Name="TipG1Row1" CornerRadius="5" Background="Transparent" Padding="3,1.5" Margin="-3,0,-3,1" Cursor="Hand">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="24" />
+                                            <ColumnDefinition Width="154" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TipG1L1" Text="5h" FontFamily="Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                        <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
+                                            <Border x:Name="TipG1T1" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
+                                                <Border x:Name="TipG1B1" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
+                                            </Border>
+                                            <Canvas Width="144" Height="9" IsHitTestVisible="False">
+                                                <Border x:Name="TipG1P1" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
+                                            </Canvas>
+                                        </Grid>
+                                        <TextBlock x:Name="TipG1V1" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
                                     </Grid>
-                                    <TextBlock x:Name="TipG1V1" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" />
-                                </Grid>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="154" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="TipG1L2" Text="周" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                    <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
-                                        <Border x:Name="TipG1T2" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
-                                            <Border x:Name="TipG1B2" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
-                                        </Border>
-                                        <Canvas Width="144" Height="9" IsHitTestVisible="False">
-                                            <Border x:Name="TipG1P2" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
-                                        </Canvas>
+                                </Border>
+                                <Border x:Name="TipG1Row2" CornerRadius="5" Background="Transparent" Padding="3,1.5" Margin="-3,0,-3,0" Cursor="Hand">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="24" />
+                                            <ColumnDefinition Width="154" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TipG1L2" Text="周" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                        <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
+                                            <Border x:Name="TipG1T2" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
+                                                <Border x:Name="TipG1B2" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
+                                            </Border>
+                                            <Canvas Width="144" Height="9" IsHitTestVisible="False">
+                                                <Border x:Name="TipG1P2" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
+                                            </Canvas>
+                                        </Grid>
+                                        <TextBlock x:Name="TipG1V2" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
                                     </Grid>
-                                    <TextBlock x:Name="TipG1V2" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" />
-                                </Grid>
+                                </Border>
                             </StackPanel>
 
                             <!-- Model Group 2: Claude & GPT -->
-                            <StackPanel x:Name="TipG2Panel" Margin="0,0,0,9">
+                            <StackPanel x:Name="TipG2Panel" Margin="0,0,0,8">
                                 <TextBlock x:Name="TipG2Name" Text="Claude and GPT models"
-                                           FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,4" />
-                                <Grid Margin="0,0,0,3">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="154" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="TipG2L1" Text="5h" FontFamily="Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                    <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
-                                        <Border x:Name="TipG2T1" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
-                                            <Border x:Name="TipG2B1" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
-                                        </Border>
-                                        <Canvas Width="144" Height="9" IsHitTestVisible="False">
-                                            <Border x:Name="TipG2P1" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
-                                        </Canvas>
+                                           FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,3" />
+                                <Border x:Name="TipG2Row1" CornerRadius="5" Background="Transparent" Padding="3,1.5" Margin="-3,0,-3,1" Cursor="Hand">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="24" />
+                                            <ColumnDefinition Width="154" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TipG2L1" Text="5h" FontFamily="Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                        <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
+                                            <Border x:Name="TipG2T1" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
+                                                <Border x:Name="TipG2B1" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
+                                            </Border>
+                                            <Canvas Width="144" Height="9" IsHitTestVisible="False">
+                                                <Border x:Name="TipG2P1" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
+                                            </Canvas>
+                                        </Grid>
+                                        <TextBlock x:Name="TipG2V1" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
                                     </Grid>
-                                    <TextBlock x:Name="TipG2V1" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" />
-                                </Grid>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="154" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="TipG2L2" Text="周" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                    <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
-                                        <Border x:Name="TipG2T2" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
-                                            <Border x:Name="TipG2B2" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
-                                        </Border>
-                                        <Canvas Width="144" Height="9" IsHitTestVisible="False">
-                                            <Border x:Name="TipG2P2" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
-                                        </Canvas>
+                                </Border>
+                                <Border x:Name="TipG2Row2" CornerRadius="5" Background="Transparent" Padding="3,1.5" Margin="-3,0,-3,0" Cursor="Hand">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="24" />
+                                            <ColumnDefinition Width="154" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TipG2L2" Text="周" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                        <Grid Grid.Column="1" Width="144" Height="9" HorizontalAlignment="Left" Margin="2,0,8,0" VerticalAlignment="Center">
+                                            <Border x:Name="TipG2T2" Width="144" Height="5" Background="#E8EDF2" CornerRadius="2.5" VerticalAlignment="Center">
+                                                <Border x:Name="TipG2B2" Width="0" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" />
+                                            </Border>
+                                            <Canvas Width="144" Height="9" IsHitTestVisible="False">
+                                                <Border x:Name="TipG2P2" Width="1.5" Height="9" CornerRadius="0.75" Background="#88334155" Canvas.Left="0" Canvas.Top="0" Visibility="Collapsed" />
+                                            </Canvas>
+                                        </Grid>
+                                        <TextBlock x:Name="TipG2V2" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
                                     </Grid>
-                                    <TextBlock x:Name="TipG2V2" Grid.Column="2" Text="--" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" />
-                                </Grid>
+                                </Border>
                             </StackPanel>
 
                             <Border x:Name="TipDiv2" Height="1" Background="#EEF2F6" Margin="0,0,0,10" />
@@ -613,16 +651,28 @@ function Get-L {
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
 
-                                <!-- Left: 84x84 Vector Donut Chart with Center Total -->
+                                <!-- Left: 84x84 Interactive Vector Donut Chart with Center Total -->
                                 <Grid Grid.Column="0" Width="84" Height="84" Margin="0,0,13,0" VerticalAlignment="Center">
                                     <Canvas Width="84" Height="84">
                                         <Ellipse x:Name="DonutTrack" Width="68" Height="68" Canvas.Left="8" Canvas.Top="8"
                                                  Stroke="#EEF2F6" StrokeThickness="7.5" Fill="Transparent" />
-                                        <Path x:Name="DonutArcCache"  Stroke="#10B981" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                        <Path x:Name="DonutArcInput"  Stroke="#3B82F6" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                        <Path x:Name="DonutArcOutput" Stroke="#8B5CF6" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        <Path x:Name="DonutArcCache"  Stroke="#10B981" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Cursor="Hand">
+                                            <Path.RenderTransform>
+                                                <ScaleTransform x:Name="DonutScaleCache" CenterX="42" CenterY="42" ScaleX="1" ScaleY="1" />
+                                            </Path.RenderTransform>
+                                        </Path>
+                                        <Path x:Name="DonutArcInput"  Stroke="#3B82F6" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Cursor="Hand">
+                                            <Path.RenderTransform>
+                                                <ScaleTransform x:Name="DonutScaleInput" CenterX="42" CenterY="42" ScaleX="1" ScaleY="1" />
+                                            </Path.RenderTransform>
+                                        </Path>
+                                        <Path x:Name="DonutArcOutput" Stroke="#8B5CF6" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Cursor="Hand">
+                                            <Path.RenderTransform>
+                                                <ScaleTransform x:Name="DonutScaleOutput" CenterX="42" CenterY="42" ScaleX="1" ScaleY="1" />
+                                            </Path.RenderTransform>
+                                        </Path>
                                     </Canvas>
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
                                         <TextBlock x:Name="DonutCenterVal" Text="--" TextAlignment="Center"
                                                    FontFamily="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI"
                                                    FontSize="12" FontWeight="Bold" Foreground="#0F172A"
@@ -633,47 +683,53 @@ function Get-L {
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- Right: 3-Row Aligned Legend -->
+                                <!-- Right: 3-Row Interactive Legend (hover links with Donut Chart) -->
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <!-- Row 1: Cache -->
-                                    <Grid Margin="0,0,0,6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="38" />
-                                        </Grid.ColumnDefinitions>
-                                        <Ellipse Width="7" Height="7" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                        <TextBlock x:Name="LegCacheLbl" Grid.Column="1" Text="缓存命中" FontFamily="Microsoft YaHei UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                        <TextBlock x:Name="LegCacheVal" Grid.Column="2" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0" />
-                                        <TextBlock x:Name="LegCachePct" Grid.Column="3" Text="--%" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10" Foreground="#94A3B8" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
-                                    </Grid>
+                                    <Border x:Name="LegBgCache" CornerRadius="5" Background="Transparent" Padding="4,2" Margin="-4,0,-4,2" Cursor="Hand">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="38" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Width="7" Height="7" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock x:Name="LegCacheLbl" Grid.Column="1" Text="缓存命中" FontFamily="Microsoft YaHei UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LegCacheVal" Grid.Column="2" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                            <TextBlock x:Name="LegCachePct" Grid.Column="3" Text="--%" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10" Foreground="#94A3B8" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
                                     <!-- Row 2: Input -->
-                                    <Grid Margin="0,0,0,6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="38" />
-                                        </Grid.ColumnDefinitions>
-                                        <Ellipse Width="7" Height="7" Fill="#3B82F6" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                        <TextBlock x:Name="LegInputLbl" Grid.Column="1" Text="有效输入" FontFamily="Microsoft YaHei UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                        <TextBlock x:Name="LegInputVal" Grid.Column="2" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0" />
-                                        <TextBlock x:Name="LegInputPct" Grid.Column="3" Text="--%" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10" Foreground="#94A3B8" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
-                                    </Grid>
+                                    <Border x:Name="LegBgInput" CornerRadius="5" Background="Transparent" Padding="4,2" Margin="-4,0,-4,2" Cursor="Hand">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="38" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Width="7" Height="7" Fill="#3B82F6" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock x:Name="LegInputLbl" Grid.Column="1" Text="有效输入" FontFamily="Microsoft YaHei UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LegInputVal" Grid.Column="2" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                            <TextBlock x:Name="LegInputPct" Grid.Column="3" Text="--%" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10" Foreground="#94A3B8" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
                                     <!-- Row 3: Output -->
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="38" />
-                                        </Grid.ColumnDefinitions>
-                                        <Ellipse Width="7" Height="7" Fill="#8B5CF6" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                        <TextBlock x:Name="LegOutputLbl" Grid.Column="1" Text="模型输出" FontFamily="Microsoft YaHei UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                        <TextBlock x:Name="LegOutputVal" Grid.Column="2" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0" />
-                                        <TextBlock x:Name="LegOutputPct" Grid.Column="3" Text="--%" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10" Foreground="#94A3B8" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
-                                    </Grid>
+                                    <Border x:Name="LegBgOutput" CornerRadius="5" Background="Transparent" Padding="4,2" Margin="-4,0,-4,0" Cursor="Hand">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="38" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Width="7" Height="7" Fill="#8B5CF6" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock x:Name="LegOutputLbl" Grid.Column="1" Text="模型输出" FontFamily="Microsoft YaHei UI" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LegOutputVal" Grid.Column="2" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                            <TextBlock x:Name="LegOutputPct" Grid.Column="3" Text="--%" TextAlignment="Right" FontFamily="Segoe UI" FontSize="10" Foreground="#94A3B8" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
                                 </StackPanel>
                             </Grid>
 
@@ -697,29 +753,44 @@ function Get-L {
                                             <TextBlock x:Name="TipSparkLbl" Text="近7日脉冲" FontFamily="Microsoft YaHei UI" FontSize="9.5" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
                                             <TextBlock x:Name="TipTodayTxt" Text="今日 --" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="10" FontWeight="SemiBold" Foreground="#0F766E" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Height="18">
-                                            <Border x:Name="SparkHit0" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
-                                                <Border x:Name="SparkBar0" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
-                                            </Border>
-                                            <Border x:Name="SparkHit1" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
-                                                <Border x:Name="SparkBar1" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
-                                            </Border>
-                                            <Border x:Name="SparkHit2" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
-                                                <Border x:Name="SparkBar2" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
-                                            </Border>
-                                            <Border x:Name="SparkHit3" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
-                                                <Border x:Name="SparkBar3" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
-                                            </Border>
-                                            <Border x:Name="SparkHit4" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
-                                                <Border x:Name="SparkBar4" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
-                                            </Border>
-                                            <Border x:Name="SparkHit5" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
-                                                <Border x:Name="SparkBar5" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
-                                            </Border>
-                                            <Border x:Name="SparkHit6" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
-                                                <Border x:Name="SparkBar6" Width="6" Height="3" CornerRadius="2" Background="#10B981" VerticalAlignment="Bottom" />
-                                            </Border>
-                                        </StackPanel>
+                                        <Grid Grid.Column="1" VerticalAlignment="Bottom">
+                                            <!-- Floating Callout Bubble above 7-day sparkline (0x0 layout impact) -->
+                                            <Canvas Width="63" Height="0" VerticalAlignment="Top" HorizontalAlignment="Right" IsHitTestVisible="False" ClipToBounds="False">
+                                                <Border x:Name="SparkCallout" Canvas.Right="0" Canvas.Top="-24"
+                                                        Background="#F50F172A" BorderBrush="#334155" BorderThickness="1"
+                                                        CornerRadius="6" Padding="7,2.5" Opacity="0">
+                                                    <Border.RenderTransform>
+                                                        <TranslateTransform x:Name="SparkCalloutY" Y="3" />
+                                                    </Border.RenderTransform>
+                                                    <TextBlock x:Name="SparkCalloutTxt" Text=""
+                                                               FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="9.5" FontWeight="SemiBold" Foreground="#F8FAFC"
+                                                               Typography.NumeralAlignment="Tabular" />
+                                                </Border>
+                                            </Canvas>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Height="18">
+                                                <Border x:Name="SparkHit0" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                    <Border x:Name="SparkBar0" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                                </Border>
+                                                <Border x:Name="SparkHit1" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                    <Border x:Name="SparkBar1" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                                </Border>
+                                                <Border x:Name="SparkHit2" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                    <Border x:Name="SparkBar2" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                                </Border>
+                                                <Border x:Name="SparkHit3" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                    <Border x:Name="SparkBar3" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                                </Border>
+                                                <Border x:Name="SparkHit4" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                    <Border x:Name="SparkBar4" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                                </Border>
+                                                <Border x:Name="SparkHit5" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                    <Border x:Name="SparkBar5" Width="6" Height="3" CornerRadius="2" Background="#CBD5E1" VerticalAlignment="Bottom" />
+                                                </Border>
+                                                <Border x:Name="SparkHit6" Width="9" Height="18" Background="Transparent" Cursor="Hand" Padding="1.5,0">
+                                                    <Border x:Name="SparkBar6" Width="6" Height="3" CornerRadius="2" Background="#10B981" VerticalAlignment="Bottom" />
+                                                </Border>
+                                            </StackPanel>
+                                        </Grid>
                                     </Grid>
                                     <Border x:Name="TipCostDiv" Height="1" Background="#E9EFF5" Margin="0,5.5,0,5" />
                                     <Grid>
@@ -735,7 +806,141 @@ function Get-L {
 
                             <TextBlock x:Name="TipFooter" Text="刷新于 -- · 点击数字切口径 · 左键拖动"
                                        FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="9.5" Foreground="#94A3B8" TextWrapping="Wrap" />
-                </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Popup>
+
+        <!-- Auto-Peek Run Settlement Receipt Popup (Option B) -->
+        <Popup x:Name="SettlePopup"
+               PlacementTarget="{Binding ElementName=MainPill}"
+               Placement="Bottom"
+               VerticalOffset="4"
+               AllowsTransparency="True"
+               StaysOpen="True"
+               PopupAnimation="None">
+            <Border x:Name="SettleCard"
+                    Width="316"
+                    CornerRadius="12"
+                    BorderThickness="1"
+                    BorderBrush="#A7F3D0"
+                    Padding="13,11"
+                    Margin="6,2,8,10"
+                    RenderTransformOrigin="0.5,0">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#F4FFFFFF" Offset="0" />
+                        <GradientStop Color="#E8F0FDF8" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Border.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform x:Name="SettleCardScale" ScaleX="1" ScaleY="1" />
+                        <TranslateTransform x:Name="SettleCardY" Y="0" />
+                    </TransformGroup>
+                </Border.RenderTransform>
+                <Border.Effect>
+                    <DropShadowEffect Color="#0F172A" Opacity="0.16" BlurRadius="18" ShadowDepth="4" Direction="270" />
+                </Border.Effect>
+                <Grid>
+                    <!-- Linear/Raycast 1px top specular glass rim -->
+                    <Border x:Name="SettleCardTopRim" Height="1" VerticalAlignment="Top" Margin="-12,-11,-12,0" IsHitTestVisible="False">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                <GradientStop Color="#00FFFFFF" Offset="0" />
+                                <GradientStop Color="#CCFFFFFF" Offset="0.5" />
+                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <StackPanel>
+                    <!-- Receipt Header -->
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="18" Height="18" CornerRadius="9" Background="#10B981" VerticalAlignment="Center" Margin="0,0,7,0">
+                            <TextBlock Text="&#x2713;" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Border>
+                        <TextBlock x:Name="SettleTitleTxt" Grid.Column="1" Text="本轮任务结算"
+                                   FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" />
+                        <Border x:Name="SettleMetaBadge" Grid.Column="2" Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="5" Padding="6,2" VerticalAlignment="Center">
+                            <TextBlock x:Name="SettleMetaTxt" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="10" FontWeight="SemiBold" Foreground="#059669" Typography.NumeralAlignment="Tabular" />
+                        </Border>
+                    </Grid>
+
+                    <!-- Enlarged Frozen Run ECG Waveform (click to toggle cumulative / pulse) -->
+                    <Border x:Name="SettleEcgBox" CornerRadius="8" Background="#F0F6FC" BorderBrush="#E2EBF4" BorderThickness="1" Padding="6,4" Margin="0,0,0,9" Cursor="Hand">
+                        <Grid Height="44">
+                            <Canvas x:Name="SettleEcgCanvas" Width="274" Height="44" ClipToBounds="True">
+                                <Line X1="0" Y1="34" X2="274" Y2="34" Stroke="#3364748B" StrokeThickness="0.8" StrokeDashArray="2 3" />
+                                <Path x:Name="SettleEcgArea" StrokeThickness="0">
+                                    <Path.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#443B82F6" Offset="0" />
+                                            <GradientStop Color="#2810B981" Offset="0.55" />
+                                            <GradientStop Color="#0010B981" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Path.Fill>
+                                </Path>
+                                <Path x:Name="SettleEcgLine" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                    <Path.Stroke>
+                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                            <GradientStop Color="#3B82F6" Offset="0" />
+                                            <GradientStop Color="#10B981" Offset="0.6" />
+                                            <GradientStop Color="#34D399" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Path.Stroke>
+                                </Path>
+                            </Canvas>
+                            <TextBlock x:Name="SettlePeakTxt" Text="" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,2,0"
+                                       FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="9.5" FontWeight="SemiBold" Foreground="#3B82F6" Typography.NumeralAlignment="Tabular" />
+                        </Grid>
+                    </Border>
+
+                    <!-- 2x2 Settlement Metrics Grid -->
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="6" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Border x:Name="SettleCell1" Grid.Row="0" Grid.Column="0" CornerRadius="7" Background="#CCFFFFFF" BorderBrush="#E5ECF3" BorderThickness="1" Padding="8,5">
+                            <StackPanel>
+                                <TextBlock x:Name="SettleTokLbl" Text="本轮消耗" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="9.5" Foreground="#64748B" />
+                                <TextBlock x:Name="SettleTokVal" Text="--" FontFamily="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI" FontSize="15" FontWeight="Bold" Foreground="#0F172A" Typography.NumeralAlignment="Tabular" Margin="0,1,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SettleCell2" Grid.Row="0" Grid.Column="2" CornerRadius="7" Background="#CCFFFFFF" BorderBrush="#E5ECF3" BorderThickness="1" Padding="8,5">
+                            <StackPanel>
+                                <TextBlock x:Name="SettleCostLbl" Text="本轮花费" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="9.5" Foreground="#64748B" />
+                                <TextBlock x:Name="SettleCostVal" Text="--" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15" FontWeight="Bold" Foreground="#059669" Typography.NumeralAlignment="Tabular" Margin="0,1,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SettleCell3" Grid.Row="2" Grid.Column="0" CornerRadius="7" Background="#CCFFFFFF" BorderBrush="#E5ECF3" BorderThickness="1" Padding="8,5">
+                            <StackPanel>
+                                <TextBlock x:Name="SettleCacheLbl" Text="缓存命中" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="9.5" Foreground="#64748B" />
+                                <TextBlock x:Name="SettleCacheVal" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11.5" FontWeight="SemiBold" Foreground="#0F766E" Typography.NumeralAlignment="Tabular" Margin="0,1,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SettleCell4" Grid.Row="2" Grid.Column="2" CornerRadius="7" Background="#CCFFFFFF" BorderBrush="#E5ECF3" BorderThickness="1" Padding="8,5">
+                            <StackPanel>
+                                <TextBlock x:Name="SettleSpeedLbl" Text="平均速率" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="9.5" Foreground="#64748B" />
+                                <TextBlock x:Name="SettleSpeedVal" Text="--" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11.5" FontWeight="SemiBold" Foreground="#2563EB" Typography.NumeralAlignment="Tabular" Margin="0,1,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <TextBlock x:Name="SettleFooterTxt" Text="15s 后自动回归 · 移入暂停" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="9.5" Foreground="#94A3B8" TextAlignment="Center" />
+                    </StackPanel>
+                </Grid>
             </Border>
         </Popup>
 
@@ -744,7 +949,11 @@ function Get-L {
                 BorderThickness="1"
                 BorderBrush="#D8E0E8"
                 Padding="11,4,12,4"
-                Cursor="Hand">
+                Cursor="Hand"
+                RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform>
+                <ScaleTransform x:Name="MainPillScale" ScaleX="1" ScaleY="1" />
+            </Border.RenderTransform>
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                     <GradientStop Color="#FCFFFFFF" Offset="0" />
@@ -755,13 +964,64 @@ function Get-L {
                 <DropShadowEffect x:Name="PillShadow" Color="#0F172A" Opacity="0.08" BlurRadius="10" ShadowDepth="1.5" Direction="270" />
             </Border.Effect>
 
-            <!-- Unified Pill Content -->
+            <!-- Dual-Mode Pill Container (Ultra Violet Stardust Layer + Top Specular Rim + Default Mode + Work Mode) -->
             <Grid VerticalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+                <!-- Ultra Violet Stardust Running Background (edge-to-edge inside MainPill, 0 layout impact) -->
+                <Border x:Name="UltraBgLayer" Margin="-11,-4,-12,-4" CornerRadius="9" Opacity="0" IsHitTestVisible="False" ClipToBounds="True">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                            <GradientStop Color="#2563EB" Offset="0.0" />
+                            <GradientStop Color="#5B46F6" Offset="0.42" />
+                            <GradientStop Color="#8B5CF6" Offset="0.76" />
+                            <GradientStop Color="#A855F7" Offset="1.0" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Grid>
+                        <!-- Soft horizontal edge-fade mask so stardust enters/exits smoothly without hard clipping -->
+                        <Canvas x:Name="UltraParticleCanvas" ClipToBounds="True">
+                            <Canvas.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                    <GradientStop Color="#00FFFFFF" Offset="0.0" />
+                                    <GradientStop Color="#FFFFFFFF" Offset="0.12" />
+                                    <GradientStop Color="#FFFFFFFF" Offset="0.88" />
+                                    <GradientStop Color="#00FFFFFF" Offset="1.0" />
+                                </LinearGradientBrush>
+                            </Canvas.OpacityMask>
+                        </Canvas>
+                        <!-- Ultra specular top glass highlight -->
+                        <Border Height="1" VerticalAlignment="Top" IsHitTestVisible="False">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                    <GradientStop Color="#00FFFFFF" Offset="0.0" />
+                                    <GradientStop Color="#58FFFFFF" Offset="0.5" />
+                                    <GradientStop Color="#00FFFFFF" Offset="1.0" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- MainPill 1px top specular glass rim (Linear/Raycast depth) -->
+                <Border x:Name="MainPillTopRim" Height="1" VerticalAlignment="Top" Margin="-9,-4,-10,0" IsHitTestVisible="False">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                            <GradientStop Color="#00FFFFFF" Offset="0" />
+                            <GradientStop Color="#CCFFFFFF" Offset="0.5" />
+                            <GradientStop Color="#00FFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+
+                <!-- 1. Default Pill Content -->
+                <Grid x:Name="DefaultPillContent" VerticalAlignment="Center">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="DefaultPillY" Y="0" />
+                    </Grid.RenderTransform>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
                 <!-- Left: Living Pulse dot + Clickable Token View + Zero-layout-impact floating Delta above number -->
                 <Grid Grid.Column="0" VerticalAlignment="Center">
@@ -857,6 +1117,115 @@ function Get-L {
                                    VerticalAlignment="Center" />
                     </StackPanel>
                 </Grid>
+                </Grid>
+
+                <!-- 2. Work Mode / Live ECG Run & Settlement Pill Content -->
+                <Grid x:Name="WorkPillContent" VerticalAlignment="Center" Visibility="Collapsed" Height="30">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="WorkPillY" Y="0" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: Pulse Dot / Checkmark + Stopwatch -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Width="15" Height="15" VerticalAlignment="Center" Margin="-2,0,5,0">
+                                <Ellipse x:Name="WorkHalo" Width="15" Height="15" Fill="#3B82F6" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse.RenderTransform>
+                                        <ScaleTransform x:Name="WorkHaloScale" ScaleX="0.5" ScaleY="0.5" />
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
+                                <Ellipse x:Name="WorkDot" Width="6.5" Height="6.5" Fill="#3B82F6" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="WorkCheckTxt" Text="&#x2713;" FontFamily="Segoe UI" FontSize="12" FontWeight="Bold" Foreground="#10B981"
+                                           VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
+                                    <TextBlock.RenderTransform>
+                                        <ScaleTransform x:Name="WorkCheckScale" ScaleX="1" ScaleY="1" />
+                                    </TextBlock.RenderTransform>
+                                </TextBlock>
+                            </Grid>
+                            <TextBlock x:Name="WorkPhaseLbl" Text="本轮"
+                                       FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10.5" FontWeight="Medium" Foreground="#64748B"
+                                       VerticalAlignment="Center" Margin="0,0.5,4,0" />
+                            <TextBlock x:Name="WorkTimerTxt" Text="00:00"
+                                       FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12" FontWeight="SemiBold" Foreground="#2563EB"
+                                       Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <!-- Center Hero: Clickable Live Waveform (Cumulative Climb <-> Pulse ECG) -->
+                        <Border x:Name="WorkEcgFrame" Grid.Column="1" Width="112" Height="24" Margin="9,0,9,0" CornerRadius="5" Background="#103B82F6" BorderBrush="#1A3B82F6" BorderThickness="0.8" VerticalAlignment="Center" ClipToBounds="True" Cursor="Hand">
+                            <Canvas x:Name="WorkEcgCanvas" Width="112" Height="24" ClipToBounds="True">
+                                <Line x:Name="WorkEcgBaseLine" X1="0" Y1="18" X2="112" Y2="18" Stroke="#2864748B" StrokeThickness="0.7" StrokeDashArray="2 2" />
+                                <Path x:Name="WorkEcgArea" StrokeThickness="0">
+                                    <Path.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#453B82F6" Offset="0" />
+                                            <GradientStop Color="#2810B981" Offset="0.6" />
+                                            <GradientStop Color="#0010B981" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Path.Fill>
+                                </Path>
+                                <Path x:Name="WorkEcgLine" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                    <Path.Stroke>
+                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                            <GradientStop Color="#3B82F6" Offset="0" />
+                                            <GradientStop Color="#10B981" Offset="0.65" />
+                                            <GradientStop Color="#34D399" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Path.Stroke>
+                                </Path>
+                                <Ellipse x:Name="WorkEcgHeadGlow" Width="9" Height="9" Fill="#5534D399" Canvas.Left="104" Canvas.Top="13.5" Visibility="Collapsed" />
+                                <Ellipse x:Name="WorkEcgHead" Width="4" Height="4" Fill="#34D399" Canvas.Left="106.5" Canvas.Top="16" Visibility="Collapsed" />
+                                <!-- Brief mode-switch toast badge -->
+                                <Border x:Name="WorkEcgModeToast" Canvas.Left="3" Canvas.Top="2" CornerRadius="3" Padding="3.5,0.5" Background="#B80F172A" Opacity="0" IsHitTestVisible="False">
+                                    <TextBlock x:Name="WorkEcgModeToastTxt" Text="" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="8" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                                </Border>
+                            </Canvas>
+                        </Border>
+
+                        <!-- Live Turn Spend + Tokens -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="WorkCostTxt" Text="¥0.00"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="14" FontWeight="SemiBold" Foreground="#059669"
+                                       Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                            <TextBlock x:Name="WorkDotSep" Text=" · "
+                                       FontFamily="Segoe UI" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                            <TextBlock x:Name="WorkTokensTxt" Text="0"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A"
+                                       Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <!-- Subtle Far-Right 5h Quota Whisper -->
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Border x:Name="WorkDiv2" Width="1" Height="13" Background="#E2E8F0" Margin="0,0,6,0" VerticalAlignment="Center" Opacity="0.7" />
+                            <TextBlock x:Name="WorkMiniQuotaTxt" Text="5h --%"
+                                       FontFamily="Segoe UI" FontSize="9.5" FontWeight="Medium" Foreground="#94A3B8"
+                                       Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Bottom 2px 15-Second Settlement Countdown Bar -->
+                    <Border x:Name="WorkCountdownTrack" Grid.Row="1" Height="2" Margin="0,2,0,-1" CornerRadius="1" Background="#2010B981" Visibility="Collapsed">
+                        <Border x:Name="WorkCountdownBar" Height="2" CornerRadius="1" HorizontalAlignment="Left" Width="280">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                    <GradientStop Color="#3B82F6" Offset="0" />
+                                    <GradientStop Color="#10B981" Offset="0.6" />
+                                    <GradientStop Color="#34D399" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                    </Border>
+                </Grid>
             </Grid>
         </Border>
     </Grid>
@@ -867,9 +1236,65 @@ $reader = New-Object System.Xml.XmlNodeReader $xaml
 $window = [Windows.Markup.XamlReader]::Load($reader)
 
 # Bind UI elements
-$mainPill       = $window.FindName("MainPill")
-$pillShadow     = $window.FindName("PillShadow")
-$pillDivider    = $window.FindName("PillDivider")
+$mainPill           = $window.FindName("MainPill")
+$mainPillScale      = $window.FindName("MainPillScale")
+$pillShadow         = $window.FindName("PillShadow")
+$ultraBgLayer       = $window.FindName("UltraBgLayer")
+$ultraParticleCanvas = $window.FindName("UltraParticleCanvas")
+$mainPillTopRim     = $window.FindName("MainPillTopRim")
+$tipCardTopRim      = $window.FindName("TipCardTopRim")
+$settleCardTopRim   = $window.FindName("SettleCardTopRim")
+$workEcgBaseLine    = $window.FindName("WorkEcgBaseLine")
+$workEcgModeToast   = $window.FindName("WorkEcgModeToast")
+$workEcgModeToastTxt = $window.FindName("WorkEcgModeToastTxt")
+$defaultPillContent = $window.FindName("DefaultPillContent")
+$defaultPillY       = $window.FindName("DefaultPillY")
+$workPillContent    = $window.FindName("WorkPillContent")
+$workPillY          = $window.FindName("WorkPillY")
+$workHalo           = $window.FindName("WorkHalo")
+$workHaloScale      = $window.FindName("WorkHaloScale")
+$workDot            = $window.FindName("WorkDot")
+$workCheckTxt       = $window.FindName("WorkCheckTxt")
+$workCheckScale     = $window.FindName("WorkCheckScale")
+$workPhaseLbl       = $window.FindName("WorkPhaseLbl")
+$workTimerTxt       = $window.FindName("WorkTimerTxt")
+$workEcgFrame       = $window.FindName("WorkEcgFrame")
+$workEcgArea        = $window.FindName("WorkEcgArea")
+$workEcgLine        = $window.FindName("WorkEcgLine")
+$workEcgHeadGlow    = $window.FindName("WorkEcgHeadGlow")
+$workEcgHead        = $window.FindName("WorkEcgHead")
+$workDiv2           = $window.FindName("WorkDiv2")
+$workTokensTxt      = $window.FindName("WorkTokensTxt")
+$workDotSep         = $window.FindName("WorkDotSep")
+$workCostTxt        = $window.FindName("WorkCostTxt")
+$workMiniQuotaTxt   = $window.FindName("WorkMiniQuotaTxt")
+$workCountdownTrack = $window.FindName("WorkCountdownTrack")
+$workCountdownBar   = $window.FindName("WorkCountdownBar")
+$settlePopup        = $window.FindName("SettlePopup")
+$settleCard         = $window.FindName("SettleCard")
+$settleCardScale    = $window.FindName("SettleCardScale")
+$settleCardY        = $window.FindName("SettleCardY")
+$settleTitleTxt     = $window.FindName("SettleTitleTxt")
+$settleMetaBadge    = $window.FindName("SettleMetaBadge")
+$settleMetaTxt      = $window.FindName("SettleMetaTxt")
+$settleEcgBox       = $window.FindName("SettleEcgBox")
+$settleEcgArea      = $window.FindName("SettleEcgArea")
+$settleEcgLine      = $window.FindName("SettleEcgLine")
+$settlePeakTxt      = $window.FindName("SettlePeakTxt")
+$settleCell1        = $window.FindName("SettleCell1")
+$settleCell2        = $window.FindName("SettleCell2")
+$settleCell3        = $window.FindName("SettleCell3")
+$settleCell4        = $window.FindName("SettleCell4")
+$settleTokLbl       = $window.FindName("SettleTokLbl")
+$settleTokVal       = $window.FindName("SettleTokVal")
+$settleCostLbl      = $window.FindName("SettleCostLbl")
+$settleCostVal      = $window.FindName("SettleCostVal")
+$settleCacheLbl     = $window.FindName("SettleCacheLbl")
+$settleCacheVal     = $window.FindName("SettleCacheVal")
+$settleSpeedLbl     = $window.FindName("SettleSpeedLbl")
+$settleSpeedVal     = $window.FindName("SettleSpeedVal")
+$settleFooterTxt    = $window.FindName("SettleFooterTxt")
+$pillDivider        = $window.FindName("PillDivider")
 $tokenClickArea = $window.FindName("TokenClickArea")
 $statusHalo     = $window.FindName("StatusHalo")
 $statusHaloScale = $window.FindName("StatusHaloScale")
@@ -919,6 +1344,7 @@ $themeMenuMap   = @{
     "light" = $window.FindName("ThemeLight")
     "dark"  = $window.FindName("ThemeDark")
 }
+$menuWorkMode   = $window.FindName("MenuWorkMode")
 $menuNotify     = $window.FindName("MenuNotify")
 $menuStartup    = $window.FindName("MenuStartup")
 $menuResetPos   = $window.FindName("MenuResetPos")
@@ -935,11 +1361,13 @@ $tipModelTxt    = $window.FindName("TipModelTxt")
 $tipDiv1        = $window.FindName("TipDiv1")
 $tipDiv2        = $window.FindName("TipDiv2")
 $tipG1Name      = $window.FindName("TipG1Name")
+$tipG1Row1      = $window.FindName("TipG1Row1")
 $tipG1L1        = $window.FindName("TipG1L1")
 $tipG1T1        = $window.FindName("TipG1T1")
 $tipG1B1        = $window.FindName("TipG1B1")
 $tipG1P1        = $window.FindName("TipG1P1")
 $tipG1V1        = $window.FindName("TipG1V1")
+$tipG1Row2      = $window.FindName("TipG1Row2")
 $tipG1L2        = $window.FindName("TipG1L2")
 $tipG1T2        = $window.FindName("TipG1T2")
 $tipG1B2        = $window.FindName("TipG1B2")
@@ -947,28 +1375,36 @@ $tipG1P2        = $window.FindName("TipG1P2")
 $tipG1V2        = $window.FindName("TipG1V2")
 $tipG2Panel     = $window.FindName("TipG2Panel")
 $tipG2Name      = $window.FindName("TipG2Name")
+$tipG2Row1      = $window.FindName("TipG2Row1")
 $tipG2L1        = $window.FindName("TipG2L1")
 $tipG2T1        = $window.FindName("TipG2T1")
 $tipG2B1        = $window.FindName("TipG2B1")
 $tipG2P1        = $window.FindName("TipG2P1")
 $tipG2V1        = $window.FindName("TipG2V1")
+$tipG2Row2      = $window.FindName("TipG2Row2")
 $tipG2L2        = $window.FindName("TipG2L2")
 $tipG2T2        = $window.FindName("TipG2T2")
 $tipG2B2        = $window.FindName("TipG2B2")
 $tipG2P2        = $window.FindName("TipG2P2")
 $tipG2V2        = $window.FindName("TipG2V2")
-$donutTrack     = $window.FindName("DonutTrack")
-$donutArcCache  = $window.FindName("DonutArcCache")
-$donutArcInput  = $window.FindName("DonutArcInput")
-$donutArcOutput = $window.FindName("DonutArcOutput")
+$donutTrack       = $window.FindName("DonutTrack")
+$donutArcCache    = $window.FindName("DonutArcCache")
+$donutArcInput    = $window.FindName("DonutArcInput")
+$donutArcOutput   = $window.FindName("DonutArcOutput")
+$donutScaleCache  = $window.FindName("DonutScaleCache")
+$donutScaleInput  = $window.FindName("DonutScaleInput")
+$donutScaleOutput = $window.FindName("DonutScaleOutput")
 $donutCenterVal = $window.FindName("DonutCenterVal")
 $donutCenterLbl = $window.FindName("DonutCenterLbl")
+$legBgCache     = $window.FindName("LegBgCache")
 $legCacheLbl    = $window.FindName("LegCacheLbl")
 $legCacheVal    = $window.FindName("LegCacheVal")
 $legCachePct    = $window.FindName("LegCachePct")
+$legBgInput     = $window.FindName("LegBgInput")
 $legInputLbl    = $window.FindName("LegInputLbl")
 $legInputVal    = $window.FindName("LegInputVal")
 $legInputPct    = $window.FindName("LegInputPct")
+$legBgOutput    = $window.FindName("LegBgOutput")
 $legOutputLbl   = $window.FindName("LegOutputLbl")
 $legOutputVal   = $window.FindName("LegOutputVal")
 $legOutputPct   = $window.FindName("LegOutputPct")
@@ -977,6 +1413,9 @@ $tipSessionLbl  = $window.FindName("TipSessionLbl")
 $tipSessionVal  = $window.FindName("TipSessionVal")
 $tipSparkLbl    = $window.FindName("TipSparkLbl")
 $tipTodayTxt    = $window.FindName("TipTodayTxt")
+$sparkCallout   = $window.FindName("SparkCallout")
+$sparkCalloutY  = $window.FindName("SparkCalloutY")
+$sparkCalloutTxt = $window.FindName("SparkCalloutTxt")
 $tipCostDiv     = $window.FindName("TipCostDiv")
 $tipTotalCostTxt = $window.FindName("TipTotalCostTxt")
 $tipSavedCostTxt = $window.FindName("TipSavedCostTxt")
@@ -1268,7 +1707,7 @@ function Update-Sparkline($days, [string]$todayText, [string]$todayCostText = ""
     }
 }
 
-# Per-bar hover detail on 7-day sparkline
+# Per-bar floating callout bubble + lift on 7-day sparkline
 for ($si = 0; $si -lt 7; $si++) {
     $hit = $sparkHits[$si]
     $hit.Tag = $si
@@ -1279,16 +1718,26 @@ for ($si = 0; $si -lt 7; $si++) {
             $item = $script:sparkDaysData[$idx]
             $v = if ($null -ne $item.tokens) { [double]$item.tokens } else { 0.0 }
             $u = if ($null -ne $item.costUsd) { [double]$item.costUsd } elseif ($null -ne $item.costCny) { [double]$item.costCny / 7.25 } else { 0.0 }
-            $tokStr = Format-Tokens $v
-            $costStr = Format-Currency $u
-            $tipTodayTxt.Text = "$($item.date) · $tokStr · $costStr"
+            $sparkCalloutTxt.Text = if ($v -gt 0) { "$($item.date) · $(Format-Tokens $v) · $(Format-Currency $u)" } else { "$($item.date) · 0" }
             $sparkBars[$idx].Opacity = 1.0
             $sparkBars[$idx].Background = New-Brush "#3B82F6"
+            $sparkBars[$idx].Height = [Math]::Min(18.0, $sparkBars[$idx].Height + 2.0)
+
+            $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(110))
+            $ease = New-Object System.Windows.Media.Animation.CubicEase
+            $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+            $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.98, $dur)
+            $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $dur)
+            $ty.EasingFunction = $ease
+            $sparkCallout.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+            $sparkCalloutY.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $ty)
         }
     })
     $hit.Add_MouseLeave({
         param($sender, $e)
-        $tipTodayTxt.Text = $script:defaultTodayDisplay
+        $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(120))
+        $sparkCallout.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $dur)))
+        $sparkCalloutY.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(3.0, $dur)))
         if ($null -ne $script:lastData) {
             $todayVal = if ($null -ne $script:lastData.todayTokens) { [double]$script:lastData.todayTokens } else { 0.0 }
             $todayUsd = if ($null -ne $script:lastData.todayCostUsd) { [double]$script:lastData.todayCostUsd } elseif ($null -ne $script:lastData.todayCostCny) { [double]$script:lastData.todayCostCny / 7.25 } else { 0.0 }
@@ -1297,44 +1746,239 @@ for ($si = 0; $si -lt 7; $si++) {
     })
 }
 
-# Interactive HoverPopup open/close timers + 120ms entrance animation
-$script:popupOpenTimer = New-Object System.Windows.Threading.DispatcherTimer
-$script:popupOpenTimer.Interval = [TimeSpan]::FromMilliseconds(160)
-$script:popupOpenTimer.Add_Tick({
-    $script:popupOpenTimer.Stop()
-    if ($mainPill.IsMouseOver -and -not $script:isDragging -and -not $script:menuOpen -and $window.Opacity -gt 0) {
-        $hoverPopup.IsOpen = $true
-    }
-})
-
-$script:popupCloseTimer = New-Object System.Windows.Threading.DispatcherTimer
-$script:popupCloseTimer.Interval = [TimeSpan]::FromMilliseconds(200)
-$script:popupCloseTimer.Add_Tick({
-    $script:popupCloseTimer.Stop()
-    if (-not $mainPill.IsMouseOver -and -not $tipCard.IsMouseOver) {
-        $hoverPopup.IsOpen = $false
-    }
-})
-
-$hoverPopup.Add_Opened({
-    $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(120))
+# Bidirectional Donut <-> Legend hover linking with silky radial scale + thickness + opacity animations
+$script:donutDefaultVal = "--"
+function Animate-DonutArc($arc, $scaleTf, [double]$toThick, [double]$toScale, [double]$toOpacity, [int]$ms = 180) {
+    $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds($ms))
     $ease = New-Object System.Windows.Media.Animation.CubicEase
     $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
 
-    $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, $dur)
-    $op.EasingFunction = $ease
-    $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(-5.0, 0.0, $dur)
-    $ty.EasingFunction = $ease
-    $sc = New-Object System.Windows.Media.Animation.DoubleAnimation(0.97, 1.0, $dur)
-    $sc.EasingFunction = $ease
+    $aThick = New-Object System.Windows.Media.Animation.DoubleAnimation($toThick, $dur)
+    $aThick.EasingFunction = $ease
+    $aOp = New-Object System.Windows.Media.Animation.DoubleAnimation($toOpacity, $dur)
+    $aOp.EasingFunction = $ease
+    $aSc = New-Object System.Windows.Media.Animation.DoubleAnimation($toScale, $dur)
+    $aSc.EasingFunction = $ease
+
+    $arc.BeginAnimation([System.Windows.Shapes.Shape]::StrokeThicknessProperty, $aThick)
+    $arc.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $aOp)
+    $scaleTf.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $aSc)
+    $scaleTf.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $aSc.Clone())
+}
+
+function Set-DonutHover([string]$which) {
+    $l = Get-L
+    $isDark = ((Get-ResolvedTheme) -eq "dark")
+    $rowHover = if ($isDark) { New-Brush "#26262E" } else { New-Brush "#EFF3F8" }
+    $transparent = [System.Windows.Media.Brushes]::Transparent
+    $defaultValFg = if ($isDark) { New-Brush "#F4F4F5" } else { New-Brush "#0F172A" }
+    $defaultLblFg = New-Brush "#94A3B8"
+
+    $legBgCache.Background  = $transparent
+    $legBgInput.Background  = $transparent
+    $legBgOutput.Background = $transparent
+
+    if (-not $which -or $null -eq $script:lastData) {
+        Animate-DonutArc $donutArcCache  $donutScaleCache  7.5 1.0 1.0 200
+        Animate-DonutArc $donutArcInput  $donutScaleInput  7.5 1.0 1.0 200
+        Animate-DonutArc $donutArcOutput $donutScaleOutput 7.5 1.0 1.0 200
+        $donutCenterVal.Text = $script:donutDefaultVal
+        $donutCenterVal.Foreground = $defaultValFg
+        $donutCenterLbl.Text = $l.donutLbl
+        $donutCenterLbl.Foreground = $defaultLblFg
+        return
+    }
+
+    $d = $script:lastData
+    if ($which -eq "cache") {
+        Animate-DonutArc $donutArcCache  $donutScaleCache  9.5 1.07 1.00 180
+        Animate-DonutArc $donutArcInput  $donutScaleInput  6.5 0.96 0.28 180
+        Animate-DonutArc $donutArcOutput $donutScaleOutput 6.5 0.96 0.28 180
+        $legBgCache.Background = $rowHover
+        $savedU = if ($null -ne $d.cacheSavedUsd) { [double]$d.cacheSavedUsd } elseif ($null -ne $d.cacheSavedCny) { [double]$d.cacheSavedCny / 7.25 } else { 0.0 }
+        $donutCenterVal.Text = Format-Currency $savedU
+        $donutCenterVal.Foreground = if ($isDark) { New-Brush "#34D399" } else { New-Brush "#059669" }
+        $donutCenterLbl.Text = ($l.fmtSaved -replace '\s*\{0\}', '').Trim()
+        $donutCenterLbl.Foreground = if ($isDark) { New-Brush "#34D399" } else { New-Brush "#059669" }
+    } elseif ($which -eq "input") {
+        Animate-DonutArc $donutArcCache  $donutScaleCache  6.5 0.96 0.28 180
+        Animate-DonutArc $donutArcInput  $donutScaleInput  9.5 1.07 1.00 180
+        Animate-DonutArc $donutArcOutput $donutScaleOutput 6.5 0.96 0.28 180
+        $legBgInput.Background = $rowHover
+        $inpU = if ($null -ne $d.inputCostUsd) { [double]$d.inputCostUsd } else { 0.0 }
+        $donutCenterVal.Text = Format-Currency $inpU
+        $donutCenterVal.Foreground = if ($isDark) { New-Brush "#60A5FA" } else { New-Brush "#2563EB" }
+        $donutCenterLbl.Text = $l.legInput
+        $donutCenterLbl.Foreground = if ($isDark) { New-Brush "#60A5FA" } else { New-Brush "#2563EB" }
+    } elseif ($which -eq "output") {
+        Animate-DonutArc $donutArcCache  $donutScaleCache  6.5 0.96 0.28 180
+        Animate-DonutArc $donutArcInput  $donutScaleInput  6.5 0.96 0.28 180
+        Animate-DonutArc $donutArcOutput $donutScaleOutput 9.5 1.07 1.00 180
+        $legBgOutput.Background = $rowHover
+        $outU = if ($null -ne $d.outputCostUsd) { [double]$d.outputCostUsd } else { 0.0 }
+        $donutCenterVal.Text = Format-Currency $outU
+        $donutCenterVal.Foreground = if ($isDark) { New-Brush "#A78BFA" } else { New-Brush "#7C3AED" }
+        $donutCenterLbl.Text = $l.legOutput
+        $donutCenterLbl.Foreground = if ($isDark) { New-Brush "#A78BFA" } else { New-Brush "#7C3AED" }
+    }
+    $fade = New-Object System.Windows.Media.Animation.DoubleAnimation(0.45, 1.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(140)))
+    $donutCenterVal.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
+}
+
+foreach ($pair in @(
+    @{ el = $legBgCache;     k = "cache"  },
+    @{ el = $donutArcCache;  k = "cache"  },
+    @{ el = $legBgInput;     k = "input"  },
+    @{ el = $donutArcInput;  k = "input"  },
+    @{ el = $legBgOutput;    k = "output" },
+    @{ el = $donutArcOutput; k = "output" }
+)) {
+    $pair.el.Tag = $pair.k
+    $pair.el.Add_MouseEnter({ param($s, $e); Set-DonutHover ([string]$s.Tag) })
+    $pair.el.Add_MouseLeave({ param($s, $e); Set-DonutHover "" })
+}
+
+# Quota bar row hover -> exact local reset clock + pace delta
+$script:tipBarMeta = @{}
+$tipRowEntries = @(
+    @{ key = "g1_5h"; row = $tipG1Row1; val = $tipG1V1; isWk = $false },
+    @{ key = "g1_wk"; row = $tipG1Row2; val = $tipG1V2; isWk = $true  },
+    @{ key = "g2_5h"; row = $tipG2Row1; val = $tipG2V1; isWk = $false },
+    @{ key = "g2_wk"; row = $tipG2Row2; val = $tipG2V2; isWk = $true  }
+)
+foreach ($entry in $tipRowEntries) {
+    $entry.row.Tag = $entry.key
+    $entry.row.Add_MouseEnter({
+        param($s, $e)
+        $k = [string]$s.Tag
+        $meta = $script:tipBarMeta[$k]
+        if ($null -eq $meta -or $null -eq $meta.item) { return }
+        $isDark = ((Get-ResolvedTheme) -eq "dark")
+        $s.Background = if ($isDark) { New-Brush "#26262E" } else { New-Brush "#EFF3F8" }
+        $it = $meta.item
+        $clockStr = ""
+        if ($it.resetTime) {
+            try {
+                $dt = [DateTime]::Parse([string]$it.resetTime).ToLocalTime()
+                if ($dt.Year -gt 2000) {
+                    $clockStr = if ($meta.isWk) { $dt.ToString("MM-dd HH:mm") } else { $dt.ToString("HH:mm") }
+                }
+            } catch {}
+        }
+        $paceStr = ""
+        $isBehind = $false
+        if ($null -ne $it.pct -and $null -ne $it.timeRemainPct) {
+            $tp = [double]$it.timeRemainPct
+            if ($tp -gt 0.5 -and $tp -lt 99.5) {
+                $diff = [int][Math]::Round([double]$it.pct - $tp)
+                $paceStr = if ($diff -ge 0) { "+$diff%" } else { "$diff%" }
+                $isBehind = ($diff -lt -2)
+            }
+        }
+        if ($clockStr -and $paceStr) {
+            $meta.val.Text = "$clockStr · $paceStr"
+        } elseif ($clockStr) {
+            $meta.val.Text = $clockStr
+        } elseif ($paceStr) {
+            $meta.val.Text = $paceStr
+        }
+        if ($isBehind) {
+            $meta.val.Foreground = if ($isDark) { New-Brush "#FBBF24" } else { New-Brush "#D97706" }
+        } elseif ($paceStr) {
+            $meta.val.Foreground = if ($isDark) { New-Brush "#34D399" } else { New-Brush "#059669" }
+        }
+    })
+    $entry.row.Add_MouseLeave({
+        param($s, $e)
+        $k = [string]$s.Tag
+        $s.Background = [System.Windows.Media.Brushes]::Transparent
+        $meta = $script:tipBarMeta[$k]
+        if ($null -ne $meta) {
+            $meta.val.Text = $meta.defaultText
+            $meta.val.Foreground = if ((Get-ResolvedTheme) -eq "dark") { New-Brush "#F4F4F5" } else { New-Brush "#0F172A" }
+        }
+    })
+}
+
+# Interactive HoverPopup open/close timers + BackEase spring overshoot & anticipation pull-back
+$script:hoverClosing = $false
+
+function Close-HoverPopupAnimated {
+    if (-not $hoverPopup.IsOpen -or $script:hoverClosing) { return }
+    $script:hoverClosing = $true
+    $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(175))
+    $backIn = New-Object System.Windows.Media.Animation.BackEase
+    $backIn.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseIn
+    $backIn.Amplitude = 0.38
+    $cubicIn = New-Object System.Windows.Media.Animation.CubicEase
+    $cubicIn.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseIn
+
+    $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(165)))
+    $op.EasingFunction = $cubicIn
+    $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(-7.0, $dur)
+    $ty.EasingFunction = $backIn
+    $sc = New-Object System.Windows.Media.Animation.DoubleAnimation(0.94, $dur)
+    $sc.EasingFunction = $backIn
+
+    $op.Add_Completed({
+        if ($script:hoverClosing) {
+            $hoverPopup.IsOpen = $false
+            $script:hoverClosing = $false
+        }
+    })
+    $tipCard.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+    $tipCardTranslate.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $ty)
+    $tipCardScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $sc)
+    $tipCardScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $sc.Clone())
+}
+
+function Play-HoverOpenBounce {
+    $script:hoverClosing = $false
+    $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(220))
+    $backOut = New-Object System.Windows.Media.Animation.BackEase
+    $backOut.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+    $backOut.Amplitude = 0.32
+    $cubicOut = New-Object System.Windows.Media.Animation.CubicEase
+    $cubicOut.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+
+    $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(150)))
+    $op.EasingFunction = $cubicOut
+    $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(-8.0, 0.0, $dur)
+    $ty.EasingFunction = $backOut
+    $sc = New-Object System.Windows.Media.Animation.DoubleAnimation(0.94, 1.0, $dur)
+    $sc.EasingFunction = $backOut
 
     $tipCard.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
     $tipCardTranslate.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $ty)
     $tipCardScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $sc)
     $tipCardScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $sc.Clone())
+}
+
+$script:popupOpenTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:popupOpenTimer.Interval = [TimeSpan]::FromMilliseconds(150)
+$script:popupOpenTimer.Add_Tick({
+    $script:popupOpenTimer.Stop()
+    if ($mainPill.IsMouseOver -and -not $script:isDragging -and -not $script:menuOpen -and -not $settlePopup.IsOpen -and $window.Opacity -gt 0) {
+        $script:hoverClosing = $false
+        if ($hoverPopup.IsOpen) { Play-HoverOpenBounce } else { $hoverPopup.IsOpen = $true }
+    }
 })
 
-$tipCard.Add_MouseEnter({ $script:popupCloseTimer.Stop() })
+$script:popupCloseTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:popupCloseTimer.Interval = [TimeSpan]::FromMilliseconds(190)
+$script:popupCloseTimer.Add_Tick({
+    $script:popupCloseTimer.Stop()
+    if (-not $mainPill.IsMouseOver -and -not $tipCard.IsMouseOver) {
+        Close-HoverPopupAnimated
+    }
+})
+
+$hoverPopup.Add_Opened({ Play-HoverOpenBounce })
+
+$tipCard.Add_MouseEnter({
+    $script:popupCloseTimer.Stop()
+    if ($script:hoverClosing) { Play-HoverOpenBounce }
+})
 $tipCard.Add_MouseLeave({ $script:popupCloseTimer.Start() })
 
 # Start with Windows (Startup folder .lnk, zero admin rights needed)
@@ -1440,6 +2084,7 @@ function Apply-Language([string]$langCode) {
     $themeMenuMap["auto"].Header  = $l.mThemeAuto
     $themeMenuMap["light"].Header = $l.mThemeLight
     $themeMenuMap["dark"].Header  = $l.mThemeDark
+    $menuWorkMode.Header  = $l.mWorkMode
     $menuNotify.Header    = $l.mNotify
     $menuStartup.Header   = $l.mStartup
     $menuResetPos.Header  = $l.mReset
@@ -1448,7 +2093,8 @@ function Apply-Language([string]$langCode) {
     foreach ($k in $langMenuMap.Keys) {
         $langMenuMap[$k].IsChecked = ($k -eq $cfg.lang)
     }
-    $menuNotify.IsChecked  = [bool]$cfg.notifications
+    $menuWorkMode.IsChecked = [bool]$cfg.workMode
+    $menuNotify.IsChecked   = [bool]$cfg.notifications
     $menuStartup.IsChecked = (Test-StartupEnabled)
 
     $tipTitle.Text       = $l.tipTitle
@@ -1461,6 +2107,11 @@ function Apply-Language([string]$langCode) {
     $legOutputLbl.Text   = $l.legOutput
     $tipSessionLbl.Text  = $l.sessLbl
     $tipSparkLbl.Text    = $l.sparkLbl
+    $settleTitleTxt.Text = $l.settleTitle
+    $settleTokLbl.Text   = $l.settleTokLbl
+    $settleCostLbl.Text  = $l.settleCostLbl
+    $settleCacheLbl.Text = $l.settleCacheLbl
+    $settleSpeedLbl.Text = $l.settleSpeedLbl
 }
 
 $script:lastAppliedResolvedTheme = ""
@@ -1491,6 +2142,29 @@ function Apply-Theme([string]$themeName) {
         $pool2Track.Background = New-Brush "#2E2E35"
         $pool1Reset.Foreground = New-Brush "#71717A"
         $pool2Reset.Foreground = New-Brush "#71717A"
+        $workPhaseLbl.Foreground = New-Brush "#A1A1AA"
+        $workEcgFrame.Background = New-Brush "#183B82F6"
+        $workDiv2.Background = New-Brush "#32323A"
+        $workTokensTxt.Foreground = New-Brush "#FAFAFA"
+        $workCostTxt.Foreground = New-Brush "#34D399"
+        $workMiniQuotaTxt.Foreground = New-Brush "#71717A"
+        $sBg = New-Object System.Windows.Media.LinearGradientBrush
+        $sBg.StartPoint = New-Object System.Windows.Point(0, 0); $sBg.EndPoint = New-Object System.Windows.Point(0, 1)
+        $sBg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#F01C2220"), 0)))
+        $sBg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#E8131618"), 1)))
+        $settleCard.Background = $sBg
+        $settleCard.BorderBrush = New-Brush "#065F46"
+        $settleTitleTxt.Foreground = New-Brush "#FAFAFA"
+        $settleMetaBadge.Background = New-Brush "#064E3B"
+        $settleMetaBadge.BorderBrush = New-Brush "#047857"
+        $settleMetaTxt.Foreground = New-Brush "#6EE7B7"
+        $settleEcgBox.Background = New-Brush "#181C24"
+        $settleEcgBox.BorderBrush = New-Brush "#2A3242"
+        foreach ($c in @($settleCell1, $settleCell2, $settleCell3, $settleCell4)) { $c.Background = New-Brush "#C8202228"; $c.BorderBrush = New-Brush "#2E323C" }
+        $settleTokVal.Foreground = New-Brush "#F4F4F5"
+        $settleCostVal.Foreground = New-Brush "#34D399"
+        $settleCacheVal.Foreground = New-Brush "#34D399"
+        $settleSpeedVal.Foreground = New-Brush "#60A5FA"
 
         $tipBg = New-Object System.Windows.Media.LinearGradientBrush
         $tipBg.StartPoint = New-Object System.Windows.Point(0, 0)
@@ -1517,6 +2191,9 @@ function Apply-Theme([string]$themeName) {
         $tipCostDiv.Background = New-Brush "#2E2E36"
         $tipTotalCostTxt.Foreground = New-Brush "#E4E4E7"
         $tipSavedCostTxt.Foreground = New-Brush "#34D399"
+        $sparkCallout.Background = New-Brush "#F527272A"
+        $sparkCallout.BorderBrush = New-Brush "#52525B"
+        $sparkCalloutTxt.Foreground = New-Brush "#FAFAFA"
         $deltaBadge.Background = New-Brush "#E6064E3B"
         $deltaBadge.BorderBrush = New-Brush "#10B981"
         $deltaTxt.Foreground = New-Brush "#6EE7B7"
@@ -1548,6 +2225,29 @@ function Apply-Theme([string]$themeName) {
         $pool2Track.Background = New-Brush "#E8EDF2"
         $pool1Reset.Foreground = New-Brush "#94A3B8"
         $pool2Reset.Foreground = New-Brush "#94A3B8"
+        $workPhaseLbl.Foreground = New-Brush "#64748B"
+        $workEcgFrame.Background = New-Brush "#103B82F6"
+        $workDiv2.Background = New-Brush "#E2E8F0"
+        $workTokensTxt.Foreground = New-Brush "#0F172A"
+        $workCostTxt.Foreground = New-Brush "#059669"
+        $workMiniQuotaTxt.Foreground = New-Brush "#94A3B8"
+        $sBg = New-Object System.Windows.Media.LinearGradientBrush
+        $sBg.StartPoint = New-Object System.Windows.Point(0, 0); $sBg.EndPoint = New-Object System.Windows.Point(0, 1)
+        $sBg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#F4FFFFFF"), 0)))
+        $sBg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#E8F0FDF8"), 1)))
+        $settleCard.Background = $sBg
+        $settleCard.BorderBrush = New-Brush "#A7F3D0"
+        $settleTitleTxt.Foreground = New-Brush "#0F172A"
+        $settleMetaBadge.Background = New-Brush "#ECFDF5"
+        $settleMetaBadge.BorderBrush = New-Brush "#A7F3D0"
+        $settleMetaTxt.Foreground = New-Brush "#059669"
+        $settleEcgBox.Background = New-Brush "#F0F6FC"
+        $settleEcgBox.BorderBrush = New-Brush "#E2EBF4"
+        foreach ($c in @($settleCell1, $settleCell2, $settleCell3, $settleCell4)) { $c.Background = New-Brush "#CCFFFFFF"; $c.BorderBrush = New-Brush "#E5ECF3" }
+        $settleTokVal.Foreground = New-Brush "#0F172A"
+        $settleCostVal.Foreground = New-Brush "#059669"
+        $settleCacheVal.Foreground = New-Brush "#0F766E"
+        $settleSpeedVal.Foreground = New-Brush "#2563EB"
 
         $tipBg = New-Object System.Windows.Media.LinearGradientBrush
         $tipBg.StartPoint = New-Object System.Windows.Point(0, 0)
@@ -1574,6 +2274,9 @@ function Apply-Theme([string]$themeName) {
         $tipCostDiv.Background = New-Brush "#E9EFF5"
         $tipTotalCostTxt.Foreground = New-Brush "#334155"
         $tipSavedCostTxt.Foreground = New-Brush "#059669"
+        $sparkCallout.Background = New-Brush "#F50F172A"
+        $sparkCallout.BorderBrush = New-Brush "#334155"
+        $sparkCalloutTxt.Foreground = New-Brush "#F8FAFC"
         $deltaBadge.Background = New-Brush "#F0ECFDF5"
         $deltaBadge.BorderBrush = New-Brush "#A7F3D0"
         $deltaTxt.Foreground = New-Brush "#059669"
@@ -1587,13 +2290,53 @@ function Apply-Theme([string]$themeName) {
         $ctxMenu.Resources["MenuDangerFgBrush"]      = New-Brush "#DC2626"
         $ctxMenu.Resources["MenuDangerHoverBgBrush"] = New-Brush "#FEF2F2"
     }
+
+    # Update 1px top specular glass rims per theme (Linear/Raycast depth)
+    $rimCenter = if ($isDark) { "#2AFFFFFF" } else { "#D8FFFFFF" }
+    foreach ($rim in @($mainPillTopRim, $tipCardTopRim, $settleCardTopRim)) {
+        if ($null -ne $rim) {
+            $rg = New-Object System.Windows.Media.LinearGradientBrush
+            $rg.StartPoint = New-Object System.Windows.Point(0, 0.5); $rg.EndPoint = New-Object System.Windows.Point(1, 0.5)
+            $rg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#00FFFFFF"), 0.0)))
+            $rg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString($rimCenter), 0.5)))
+            $rg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#00FFFFFF"), 1.0)))
+            $rim.Background = $rg
+        }
+    }
+
+    # Re-assert active Work Mode visual state so switching theme during running/settled never clobbers foreground or rim colors
+    if ($script:workPhase -eq "running") {
+        Apply-WorkVisualStyle $true
+        $mainPill.BorderBrush = if ($mainPill.IsMouseOver) { New-Brush "#C4B5FD" } else { New-Brush "#A78BFA" }
+        $pillShadow.Color = [System.Windows.Media.ColorConverter]::ConvertFromString("#7C3AED")
+        $pillShadow.Opacity = if ($mainPill.IsMouseOver) { if ($isDark) { 0.50 } else { 0.30 } } else { if ($isDark) { 0.42 } else { 0.24 } }
+    } elseif ($script:workPhase -eq "settled") {
+        Apply-WorkVisualStyle $false
+        $mainPill.BorderBrush = if ($isDark) { New-Brush "#059669" } else { New-Brush "#6EE7B7" }
+        $pillShadow.Color = [System.Windows.Media.ColorConverter]::ConvertFromString("#10B981")
+        $pillShadow.Opacity = if ($isDark) { 0.32 } else { 0.16 }
+    }
 }
 
-# Subtle hover elevation micro-interaction + interactive HoverPopup trigger
+# Subtle hover elevation micro-interaction + interactive HoverPopup / SettlePopup trigger
 $mainPill.Add_MouseEnter({
     $script:popupCloseTimer.Stop()
-    if (-not $hoverPopup.IsOpen) { $script:popupOpenTimer.Start() }
-    if ((Get-ResolvedTheme) -eq "dark") {
+    if ($script:workPhase -eq "settled") {
+        $script:settleLeaveTimer.Stop()
+        if (-not $settlePopup.IsOpen -and -not $script:isDragging -and -not $script:menuOpen) {
+            Open-SettlePopup 0.99
+        } elseif ($settlePopup.IsOpen) {
+            Set-SettleOpacity 0.99
+        }
+    } elseif ($hoverPopup.IsOpen -and $script:hoverClosing) {
+        Play-HoverOpenBounce
+    } elseif (-not $hoverPopup.IsOpen) {
+        $script:popupOpenTimer.Start()
+    }
+    if ($script:workPhase -eq "running") {
+        $mainPill.BorderBrush = New-Brush "#C4B5FD"
+        $pillShadow.Opacity = if ((Get-ResolvedTheme) -eq "dark") { 0.50 } else { 0.30 }
+    } elseif ((Get-ResolvedTheme) -eq "dark") {
         $mainPill.BorderBrush = New-Brush "#52525B"
         $pillShadow.Opacity = 0.38
     } else {
@@ -1604,7 +2347,15 @@ $mainPill.Add_MouseEnter({
 $mainPill.Add_MouseLeave({
     $script:popupOpenTimer.Stop()
     $script:popupCloseTimer.Start()
-    if ((Get-ResolvedTheme) -eq "dark") {
+    if ($script:workPhase -eq "settled") {
+        $script:settleLeaveTimer.Stop()
+        $script:settleLeaveTimer.Start()
+        $mainPill.BorderBrush = if ((Get-ResolvedTheme) -eq "dark") { New-Brush "#059669" } else { New-Brush "#6EE7B7" }
+        $pillShadow.Opacity = if ((Get-ResolvedTheme) -eq "dark") { 0.32 } else { 0.16 }
+    } elseif ($script:workPhase -eq "running") {
+        $mainPill.BorderBrush = New-Brush "#A78BFA"
+        $pillShadow.Opacity = if ((Get-ResolvedTheme) -eq "dark") { 0.42 } else { 0.24 }
+    } elseif ((Get-ResolvedTheme) -eq "dark") {
         $mainPill.BorderBrush = New-Brush "#3F3F46"
         $pillShadow.Opacity = 0.28
     } else {
@@ -1644,16 +2395,23 @@ $window.Add_MouseLeftButtonDown({
         $startTop  = $window.Top
         $ptInToken = $e.GetPosition($tokenClickArea)
         $clickedTokenArea = ($ptInToken.X -ge 0 -and $ptInToken.Y -ge 0 -and $ptInToken.X -le $tokenClickArea.ActualWidth -and $ptInToken.Y -le $tokenClickArea.ActualHeight)
+        $ptInEcg = $e.GetPosition($workEcgFrame)
+        $clickedEcgArea = ($script:workPhase -ne "idle" -and $ptInEcg.X -ge 0 -and $ptInEcg.Y -ge 0 -and $ptInEcg.X -le $workEcgFrame.ActualWidth -and $ptInEcg.Y -le $workEcgFrame.ActualHeight)
         $script:popupOpenTimer.Stop()
         $hoverPopup.IsOpen = $false
         $script:isDragging = $true
         try { $window.DragMove() } catch {}
         $script:isDragging = $false
         $moved = [Math]::Abs($window.Left - $startLeft) + [Math]::Abs($window.Top - $startTop)
-        if ($moved -lt 2.0 -and $clickedTokenArea) {
+        if ($moved -lt 2.0 -and $clickedEcgArea) {
+            Toggle-EcgMode
+            return
+        }
+        if ($moved -lt 2.0 -and $clickedTokenArea -and $script:workPhase -eq "idle") {
             Switch-TokenView
             return
         }
+        if ($moved -ge 2.0) { $settlePopup.IsOpen = $false }
         if ($moved -ge 2.0 -and $null -ne $script:lastTargetRightDip -and $null -ne $script:lastTargetTopDip) {
             $cfg.offsetRight = [Math]::Max(0, $script:lastTargetRightDip - ($window.Left + $window.ActualWidth))
             $cfg.offsetTop   = $window.Top - $script:lastTargetTopDip
@@ -1802,19 +2560,24 @@ function Format-CompactCenter([double]$n) {
     }
 }
 
-function Set-TipBar([System.Windows.Controls.Border]$bar, [System.Windows.Controls.TextBlock]$valTb, $item, [System.Windows.Controls.Border]$paceTick = $null) {
+function Set-TipBar([System.Windows.Controls.Border]$bar, [System.Windows.Controls.TextBlock]$valTb, $item, [System.Windows.Controls.Border]$paceTick = $null, [string]$metaKey = "", [bool]$isWk = $false) {
+    $txt = "--"
     if ($null -ne $item -and $null -ne $item.pct) {
         $pct = [Math]::Max(0, [Math]::Min(100, [double]$item.pct))
         $bar.Width = [Math]::Round(144.0 * $pct / 100.0, 1)
         $bar.Background = Get-BarGradient $pct
         $r = if ($item.reset) { " · $($item.reset)" } else { "" }
-        $valTb.Text = "$([int]$pct)%$r"
+        $txt = "$([int]$pct)%$r"
+        $valTb.Text = $txt
         Set-PaceTick $paceTick 144.0 $item
     } else {
         $bar.Width = 0
         $bar.Background = New-Brush "#94A3B8"
-        $valTb.Text = "--"
+        $valTb.Text = $txt
         Set-PaceTick $paceTick 144.0 $null
+    }
+    if ($metaKey) {
+        $script:tipBarMeta[$metaKey] = @{ item = $item; val = $valTb; isWk = $isWk; defaultText = $txt }
     }
 }
 
@@ -1901,19 +2664,19 @@ function Apply-StateJson([string]$jsonText) {
         Set-PulseMode "idle" $dotHex
     }
 
-    # Populate custom rich tooltip card
+    # Populate custom interactive popover card
     $tipModelTxt.Text = if ($d.currentModel) { $d.currentModel } else { "--" }
     $groups = @($d.usageGroups)
     if ($groups.Count -ge 1) {
         $tipG1Name.Text = $groups[0].name
-        Set-TipBar $tipG1B1 $tipG1V1 $groups[0].fiveHour $tipG1P1
-        Set-TipBar $tipG1B2 $tipG1V2 $groups[0].weekly $tipG1P2
+        Set-TipBar $tipG1B1 $tipG1V1 $groups[0].fiveHour $tipG1P1 "g1_5h" $false
+        Set-TipBar $tipG1B2 $tipG1V2 $groups[0].weekly   $tipG1P2 "g1_wk" $true
     }
     if ($groups.Count -ge 2) {
         $tipG2Panel.Visibility = [System.Windows.Visibility]::Visible
         $tipG2Name.Text = $groups[1].name
-        Set-TipBar $tipG2B1 $tipG2V1 $groups[1].fiveHour $tipG2P1
-        Set-TipBar $tipG2B2 $tipG2V2 $groups[1].weekly $tipG2P2
+        Set-TipBar $tipG2B1 $tipG2V1 $groups[1].fiveHour $tipG2P1 "g2_5h" $false
+        Set-TipBar $tipG2B2 $tipG2V2 $groups[1].weekly   $tipG2P2 "g2_wk" $true
     } else {
         $tipG2Panel.Visibility = [System.Windows.Visibility]::Collapsed
     }
@@ -1926,7 +2689,8 @@ function Apply-StateJson([string]$jsonText) {
     $sumParts = $tCache + $tIn + $tOut
     if ($sumParts -le 0 -and $tAll -gt 0) { $tCache = $tAll; $sumParts = $tAll }
 
-    $donutCenterVal.Text = if ($tAll -gt 0) { Format-CompactCenter $tAll } else { "--" }
+    $script:donutDefaultVal = if ($tAll -gt 0) { Format-CompactCenter $tAll } else { "--" }
+    $donutCenterVal.Text = $script:donutDefaultVal
     Update-DonutChart $tCache $tIn $tOut
 
     $legCacheVal.Text  = if ($tCache -gt 0) { Format-Tokens $tCache } else { "0" }
@@ -1961,6 +2725,685 @@ function Apply-StateJson([string]$jsonText) {
     $footer = [string]::Format($l.fmtFooter, $d.updatedAt, $d.weeklyUpdatedAt)
     if ($d.error) { $footer = "$footer`n$($l.errPrefix)$($d.error)" }
     $tipFooter.Text = $footer
+
+    # Update Work Mode (Dynamic Island) state machine
+    Update-WorkModeFromState $d
+}
+
+# ============================================================================
+# Work Mode v1.2.1: Dual Waveform (Cumulative Climb <-> Pulse ECG) + Count-Up Tween
+# + 5s Translucent Auto-Peek Receipt & 15s Hover-Pause Countdown
+# ============================================================================
+$script:workPhase           = "idle"   # idle | running | settled
+$script:activeTurnKey       = ""
+$script:seenInitialTurnKey  = $false
+$script:turnStartUtc        = [DateTime]::MinValue
+$script:settleElapsedSec    = 0.0
+$script:settlePeekRemaining = 0.0
+$script:finalElapsedSec     = 0
+$script:workSettleReturnSec = 15.0
+$script:workPeekSec         = 5.0
+$script:lastTurnTokens      = 0.0
+$script:targetTurnTokens    = 0.0
+$script:dispTurnTokens      = 0.0
+$script:targetTurnCostUsd   = 0.0
+$script:dispTurnCostUsd     = 0.0
+$script:lastTurnObj         = $null
+
+# ECG FIFO buffer (56 samples) + dual full-run histories (pulse + cumulative tokens)
+$script:ecgCapacity   = 56
+$script:ecgSamples    = [double[]]::new(56)
+for ($ei = 0; $ei -lt 56; $ei++) { $script:ecgSamples[$ei] = 0.16 }
+$script:ecgHistory    = New-Object System.Collections.Generic.List[double]
+$script:ecgCumHistory = New-Object System.Collections.Generic.List[double]
+$script:ecgPulseQueue = New-Object System.Collections.Generic.Queue[double]
+$script:ecgFrameCount = 0
+
+function Reset-EcgBuffer {
+    for ($ei = 0; $ei -lt $script:ecgCapacity; $ei++) { $script:ecgSamples[$ei] = 0.16 }
+    $script:ecgHistory.Clear()
+    $script:ecgCumHistory.Clear()
+    $script:ecgPulseQueue.Clear()
+    $script:ecgFrameCount = 0
+    $script:dispTurnTokens = 0.0
+    $script:targetTurnTokens = 0.0
+    $script:dispTurnCostUsd = 0.0
+    $script:targetTurnCostUsd = 0.0
+}
+
+function Inject-EcgSpike([double]$deltaTokens) {
+    $amp = [Math]::Min(0.94, 0.30 + [Math]::Log10([Math]::Max(1000.0, $deltaTokens) / 1000.0) * 0.24)
+    $script:ecgPulseQueue.Enqueue(0.08)
+    $script:ecgPulseQueue.Enqueue([Math]::Min(0.96, 0.16 + $amp))
+    $script:ecgPulseQueue.Enqueue(0.04)
+    $script:ecgPulseQueue.Enqueue([Math]::Min(0.65, 0.16 + $amp * 0.35))
+    $script:ecgPulseQueue.Enqueue(0.16)
+}
+
+function Render-EcgToPaths([double[]]$samples, $linePath, $areaPath, [double]$w, [double]$h, [bool]$updateHead = $false) {
+    $n = $samples.Length
+    if ($n -lt 2) { return }
+    $baseY = $h - 3.0
+    $usableH = $h - 6.0
+    $dx = $w / ($n - 1)
+
+    $lineGeo = New-Object System.Windows.Media.StreamGeometry
+    $lctx = $lineGeo.Open()
+    $areaGeo = New-Object System.Windows.Media.StreamGeometry
+    $actx = $areaGeo.Open()
+
+    $y0 = $baseY - ([Math]::Max(0.0, [Math]::Min(1.0, $samples[0])) * $usableH)
+    $lctx.BeginFigure((New-Object System.Windows.Point(0.0, $y0)), $false, $false)
+    $actx.BeginFigure((New-Object System.Windows.Point(0.0, $h)), $true, $true)
+    $actx.LineTo((New-Object System.Windows.Point(0.0, $y0)), $false, $false)
+
+    $lastX = 0.0; $lastY = $y0
+    for ($i = 1; $i -lt $n; $i++) {
+        $px = $i * $dx
+        $py = $baseY - ([Math]::Max(0.0, [Math]::Min(1.0, $samples[$i])) * $usableH)
+        $pt = New-Object System.Windows.Point($px, $py)
+        $lctx.LineTo($pt, $true, $true)
+        $actx.LineTo($pt, $false, $false)
+        $lastX = $px; $lastY = $py
+    }
+    $actx.LineTo((New-Object System.Windows.Point($w, $h)), $false, $false)
+    $lctx.Close(); $lineGeo.Freeze()
+    $actx.Close(); $areaGeo.Freeze()
+
+    $linePath.Data = $lineGeo
+    $areaPath.Data = $areaGeo
+
+    if ($updateHead) {
+        [System.Windows.Controls.Canvas]::SetLeft($workEcgHead, $lastX - 2.0)
+        [System.Windows.Controls.Canvas]::SetTop($workEcgHead, $lastY - 2.0)
+        [System.Windows.Controls.Canvas]::SetLeft($workEcgHeadGlow, $lastX - 4.5)
+        [System.Windows.Controls.Canvas]::SetTop($workEcgHeadGlow, $lastY - 4.5)
+    }
+}
+
+function Build-NormalizedCumulativeCurve([int]$targetLen) {
+    $out = [double[]]::new($targetLen)
+    $cnt = $script:ecgCumHistory.Count
+    if ($cnt -lt 2) {
+        for ($i = 0; $i -lt $targetLen; $i++) { $out[$i] = 0.08 }
+        return $out
+    }
+    $maxV = 1.0
+    for ($i = 0; $i -lt $cnt; $i++) {
+        if ($script:ecgCumHistory[$i] -gt $maxV) { $maxV = $script:ecgCumHistory[$i] }
+    }
+    for ($i = 0; $i -lt $targetLen; $i++) {
+        $srcIdx = [Math]::Min($cnt - 1, [int][Math]::Round($i * ($cnt - 1) / ($targetLen - 1)))
+        $ratio = $script:ecgCumHistory[$srcIdx] / $maxV
+        $out[$i] = 0.08 + (0.84 * $ratio)
+    }
+    return $out
+}
+
+function Resample-ActiveHistory([int]$targetLen) {
+    if ($cfg.ecgMode -eq "cumulative") {
+        return (Build-NormalizedCumulativeCurve $targetLen)
+    }
+    $out = [double[]]::new($targetLen)
+    $cnt = $script:ecgHistory.Count
+    if ($cnt -lt 2) {
+        for ($i = 0; $i -lt $targetLen; $i++) { $out[$i] = $script:ecgSamples[[Math]::Min($script:ecgCapacity - 1, [int]($i * $script:ecgCapacity / $targetLen))] }
+        return $out
+    }
+    for ($i = 0; $i -lt $targetLen; $i++) {
+        $srcIdx = [Math]::Min($cnt - 1, [int][Math]::Round($i * ($cnt - 1) / ($targetLen - 1)))
+        $out[$i] = $script:ecgHistory[$srcIdx]
+    }
+    return $out
+}
+
+function Show-EcgModeToast {
+    $isZh = ($cfg.language -like "zh-*")
+    $label = if ($cfg.ecgMode -eq "cumulative") {
+        if ($isZh) { "累计" } else { "Climb" }
+    } else {
+        if ($isZh) { "脉冲" } else { "ECG" }
+    }
+    $workEcgModeToastTxt.Text = $label
+    $kf = New-Object System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+    $kf.KeyFrames.Add((New-Object System.Windows.Media.Animation.LinearDoubleKeyFrame(0.95, [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds(0)))))
+    $kf.KeyFrames.Add((New-Object System.Windows.Media.Animation.LinearDoubleKeyFrame(0.95, [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds(850)))))
+    $kf.KeyFrames.Add((New-Object System.Windows.Media.Animation.LinearDoubleKeyFrame(0.0,  [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds(1250)))))
+    $workEcgModeToast.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $kf)
+}
+
+function Toggle-EcgMode {
+    $cfg.ecgMode = if ($cfg.ecgMode -eq "cumulative") { "pulse" } else { "cumulative" }
+    Save-OverlayConfig
+    Show-EcgModeToast
+    if ($script:workPhase -eq "running") {
+        $samples = if ($cfg.ecgMode -eq "cumulative") { Build-NormalizedCumulativeCurve 56 } else { $script:ecgSamples }
+        Render-EcgToPaths $samples $workEcgLine $workEcgArea 112.0 24.0 $true
+    } elseif ($script:workPhase -eq "settled") {
+        Render-EcgToPaths (Resample-ActiveHistory 56) $workEcgLine $workEcgArea 112.0 24.0 $false
+        Render-EcgToPaths (Resample-ActiveHistory 80) $settleEcgLine $settleEcgArea 274.0 44.0 $false
+    }
+}
+
+$workEcgFrame.Add_MouseEnter({
+    if ($script:workPhase -eq "running") {
+        $workEcgFrame.Background = New-Brush "#38000000"
+        $workEcgFrame.BorderBrush = New-Brush "#55FFFFFF"
+    } else {
+        $isDark = ((Get-ResolvedTheme) -eq "dark")
+        $workEcgFrame.Background = if ($isDark) { New-Brush "#263B82F6" } else { New-Brush "#1C3B82F6" }
+        $workEcgFrame.BorderBrush = if ($isDark) { New-Brush "#4460A5FA" } else { New-Brush "#403B82F6" }
+    }
+})
+$workEcgFrame.Add_MouseLeave({
+    if ($script:workPhase -eq "running") {
+        $workEcgFrame.Background = New-Brush "#26000000"
+        $workEcgFrame.BorderBrush = New-Brush "#30FFFFFF"
+    } else {
+        $isDark = ((Get-ResolvedTheme) -eq "dark")
+        $workEcgFrame.Background = if ($isDark) { New-Brush "#183B82F6" } else { New-Brush "#103B82F6" }
+        $workEcgFrame.BorderBrush = if ($isDark) { New-Brush "#243B82F6" } else { New-Brush "#1A3B82F6" }
+    }
+})
+
+$settleEcgBox.Add_MouseLeftButtonDown({
+    param($s, $e)
+    $e.Handled = $true
+    Toggle-EcgMode
+})
+
+# Ultra Violet Stardust Particle Pool (18 parallax white particles drifting right -> left during "running")
+$script:ultraParticles = @()
+$script:ultraRng = New-Object System.Random
+for ($pi = 0; $pi -lt 18; $pi++) {
+    $sz = 1.4 + ($script:ultraRng.NextDouble() * 1.6)
+    $el = New-Object System.Windows.Shapes.Ellipse
+    if ($sz -ge 2.2) {
+        # Foreground fast stardust micro-streak for Codex Ultra motion depth
+        $el.Width = [Math]::Round($sz * 1.65, 2)
+        $el.Height = [Math]::Round($sz * 0.90, 2)
+    } else {
+        $el.Width = $sz
+        $el.Height = $sz
+    }
+    $el.Fill = New-Brush "#FFFFFF"
+    $baseOp = 0.28 + ($script:ultraRng.NextDouble() * 0.62)
+    $el.Opacity = $baseOp
+    $px = $script:ultraRng.NextDouble() * 340.0
+    $py = 3.0 + ($script:ultraRng.NextDouble() * 32.0)
+    [System.Windows.Controls.Canvas]::SetLeft($el, $px)
+    [System.Windows.Controls.Canvas]::SetTop($el, $py)
+    [void]$ultraParticleCanvas.Children.Add($el)
+    $script:ultraParticles += [PSCustomObject]@{
+        El     = $el
+        X      = $px
+        Y      = $py
+        BaseY  = $py
+        Speed  = 0.55 + ($script:ultraRng.NextDouble() * 1.25)
+        Phase  = $script:ultraRng.NextDouble() * 6.283
+        BaseOp = $baseOp
+    }
+}
+
+function Step-UltraParticles {
+    $cw = if ($ultraBgLayer.ActualWidth -gt 40) { $ultraBgLayer.ActualWidth } else { 340.0 }
+    $ch = if ($ultraBgLayer.ActualHeight -gt 12) { $ultraBgLayer.ActualHeight } else { 38.0 }
+    foreach ($pt in $script:ultraParticles) {
+        $pt.X -= $pt.Speed
+        $pt.Phase += 0.14
+        if ($pt.X -lt -4.0) {
+            $pt.X = $cw + ($script:ultraRng.NextDouble() * 18.0)
+            $pt.BaseY = 3.0 + ($script:ultraRng.NextDouble() * ($ch - 7.0))
+        }
+        $ny = $pt.BaseY + ([Math]::Sin($pt.Phase) * 1.1)
+        $op = [Math]::Max(0.15, [Math]::Min(0.95, $pt.BaseOp + ([Math]::Sin($pt.Phase * 1.3) * 0.22)))
+        [System.Windows.Controls.Canvas]::SetLeft($pt.El, $pt.X)
+        [System.Windows.Controls.Canvas]::SetTop($pt.El, $ny)
+        $pt.El.Opacity = $op
+    }
+}
+
+function Apply-WorkVisualStyle([bool]$isUltraRunning) {
+    $isDark = ((Get-ResolvedTheme) -eq "dark")
+    if ($isUltraRunning) {
+        $workDot.Fill = New-Brush "#FFFFFF"
+        $workHalo.Fill = New-Brush "#FFFFFF"
+        $workPhaseLbl.Foreground = New-Brush "#E9D5FF"
+        $workTimerTxt.Foreground = New-Brush "#FFFFFF"
+        $workCostTxt.Foreground  = New-Brush "#A7F3D0"
+        $workTokensTxt.Foreground = New-Brush "#FFFFFF"
+        $workDotSep.Foreground = New-Brush "#C4B5FD"
+        $workDiv2.Background = New-Brush "#55FFFFFF"
+        $workMiniQuotaTxt.Foreground = New-Brush "#E9D5FF"
+        $workEcgFrame.Background = if ($workEcgFrame.IsMouseOver) { New-Brush "#38000000" } else { New-Brush "#26000000" }
+        $workEcgFrame.BorderBrush = if ($workEcgFrame.IsMouseOver) { New-Brush "#55FFFFFF" } else { New-Brush "#30FFFFFF" }
+        $workEcgBaseLine.Stroke = New-Brush "#38FFFFFF"
+        $workEcgHead.Fill = New-Brush "#FFFFFF"
+        $workEcgHeadGlow.Fill = New-Brush "#66A7F3D0"
+        $lg = New-Object System.Windows.Media.LinearGradientBrush
+        $lg.StartPoint = New-Object System.Windows.Point(0, 0.5); $lg.EndPoint = New-Object System.Windows.Point(1, 0.5)
+        $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#FFFFFF"), 0.0)))
+        $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#67E8F9"), 0.55)))
+        $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#6EE7B7"), 1.0)))
+        $workEcgLine.Stroke = $lg
+        $ag = New-Object System.Windows.Media.LinearGradientBrush
+        $ag.StartPoint = New-Object System.Windows.Point(0, 0); $ag.EndPoint = New-Object System.Windows.Point(0, 1)
+        $ag.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#55FFFFFF"), 0.0)))
+        $ag.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#286EE7B7"), 0.6)))
+        $ag.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#006EE7B7"), 1.0)))
+        $workEcgArea.Fill = $ag
+    } else {
+        $workDot.Fill = New-Brush "#3B82F6"
+        $workHalo.Fill = New-Brush "#3B82F6"
+        $workPhaseLbl.Foreground = if ($isDark) { New-Brush "#A1A1AA" } else { New-Brush "#64748B" }
+        $workTimerTxt.Foreground = if ($isDark) { New-Brush "#34D399" } else { New-Brush "#059669" }
+        $workCostTxt.Foreground  = if ($isDark) { New-Brush "#34D399" } else { New-Brush "#059669" }
+        $workTokensTxt.Foreground = if ($isDark) { New-Brush "#FAFAFA" } else { New-Brush "#0F172A" }
+        $workDotSep.Foreground = New-Brush "#94A3B8"
+        $workDiv2.Background = if ($isDark) { New-Brush "#32323A" } else { New-Brush "#E2E8F0" }
+        $workMiniQuotaTxt.Foreground = if ($isDark) { New-Brush "#71717A" } else { New-Brush "#94A3B8" }
+        $workEcgFrame.Background = if ($isDark) { New-Brush "#183B82F6" } else { New-Brush "#103B82F6" }
+        $workEcgFrame.BorderBrush = if ($isDark) { New-Brush "#243B82F6" } else { New-Brush "#1A3B82F6" }
+        $workEcgBaseLine.Stroke = New-Brush "#2864748B"
+        $workEcgHead.Fill = New-Brush "#34D399"
+        $workEcgHeadGlow.Fill = New-Brush "#5534D399"
+        $lg = New-Object System.Windows.Media.LinearGradientBrush
+        $lg.StartPoint = New-Object System.Windows.Point(0, 0.5); $lg.EndPoint = New-Object System.Windows.Point(1, 0.5)
+        $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#3B82F6"), 0.0)))
+        $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#10B981"), 0.65)))
+        $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#34D399"), 1.0)))
+        $workEcgLine.Stroke = $lg
+        $ag = New-Object System.Windows.Media.LinearGradientBrush
+        $ag.StartPoint = New-Object System.Windows.Point(0, 0); $ag.EndPoint = New-Object System.Windows.Point(0, 1)
+        $ag.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#453B82F6"), 0.0)))
+        $ag.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#2810B981"), 0.6)))
+        $ag.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#0010B981"), 1.0)))
+        $workEcgArea.Fill = $ag
+    }
+}
+
+# 20fps (50ms) Live Waveform + Smooth Count-Up Tween + Ultra Stardust Particle Timer
+$script:ecgTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:ecgTimer.Interval = [TimeSpan]::FromMilliseconds(50)
+$script:ecgTimer.Add_Tick({
+    if ($script:workPhase -ne "running") { $script:ecgTimer.Stop(); return }
+    $script:ecgFrameCount++
+    Step-UltraParticles
+
+    # Smooth count-up tween toward latest token & USD targets
+    if ([Math]::Abs($script:targetTurnTokens - $script:dispTurnTokens) -gt 10.0) {
+        $script:dispTurnTokens += ($script:targetTurnTokens - $script:dispTurnTokens) * 0.24
+    } else {
+        $script:dispTurnTokens = $script:targetTurnTokens
+    }
+    if ([Math]::Abs($script:targetTurnCostUsd - $script:dispTurnCostUsd) -gt 0.0002) {
+        $script:dispTurnCostUsd += ($script:targetTurnCostUsd - $script:dispTurnCostUsd) * 0.24
+    } else {
+        $script:dispTurnCostUsd = $script:targetTurnCostUsd
+    }
+    $workTokensTxt.Text = Format-Tokens $script:dispTurnTokens
+    $workCostTxt.Text   = Format-Currency $script:dispTurnCostUsd
+
+    # Advance pulse FIFO buffer
+    for ($i = 0; $i -lt ($script:ecgCapacity - 1); $i++) {
+        $script:ecgSamples[$i] = $script:ecgSamples[$i + 1]
+    }
+    if ($script:ecgPulseQueue.Count -gt 0) {
+        $nextVal = $script:ecgPulseQueue.Dequeue()
+    } else {
+        $mod = $script:ecgFrameCount % 24
+        if ($mod -eq 0)     { $nextVal = 0.28 }
+        elseif ($mod -eq 1) { $nextVal = 0.11 }
+        elseif ($mod -eq 2) { $nextVal = 0.20 }
+        else                { $nextVal = 0.16 }
+    }
+    $script:ecgSamples[$script:ecgCapacity - 1] = $nextVal
+    if ($script:ecgHistory.Count -lt 2400) {
+        [void]$script:ecgHistory.Add($nextVal)
+        [void]$script:ecgCumHistory.Add($script:dispTurnTokens)
+    }
+
+    if ($cfg.ecgMode -eq "cumulative") {
+        $cumCurve = Build-NormalizedCumulativeCurve 56
+        Render-EcgToPaths $cumCurve $workEcgLine $workEcgArea 112.0 24.0 $true
+    } else {
+        Render-EcgToPaths $script:ecgSamples $workEcgLine $workEcgArea 112.0 24.0 $true
+    }
+})
+
+function Format-WorkElapsed([int]$secs, [bool]$settled = $false) {
+    if ($secs -lt 0) { $secs = 0 }
+    $m = [Math]::Floor($secs / 60)
+    $s = $secs % 60
+    if ($settled) {
+        if ($m -gt 0) { return "${m}m${s}s" }
+        return "${s}s"
+    }
+    return "{0:D2}:{1:D2}" -f $m, $s
+}
+
+function Set-WorkPulse([bool]$active) {
+    if (-not $active) {
+        $workHalo.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
+        $workHaloScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $null)
+        $workHaloScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $null)
+        $workHalo.Opacity = 0
+        return
+    }
+    $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(1150))
+    $ease = New-Object System.Windows.Media.Animation.CubicEase
+    $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+    $sx = New-Object System.Windows.Media.Animation.DoubleAnimation(0.5, 1.6, $dur)
+    $sx.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+    $sx.EasingFunction = $ease
+    $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.6, 0.0, $dur)
+    $op.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+    $op.EasingFunction = $ease
+    $workHaloScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $sx)
+    $workHaloScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $sx.Clone())
+    $workHalo.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+}
+
+function Invoke-PillBounce {
+    $kf = New-Object System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+    $kf.KeyFrames.Add((New-Object System.Windows.Media.Animation.LinearDoubleKeyFrame(1.0,  [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds(0)))))
+    $kf.KeyFrames.Add((New-Object System.Windows.Media.Animation.SplineDoubleKeyFrame(1.028, [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds(110)))))
+    $kf.KeyFrames.Add((New-Object System.Windows.Media.Animation.SplineDoubleKeyFrame(1.0,  [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds(260)))))
+    $mainPillScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $kf)
+    $mainPillScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $kf.Clone())
+}
+
+# Settlement Popup animated open (translucent 0.78 peek or solid 0.99 focus) & animated close
+$script:settleTargetOpacity = 0.78
+$script:settleClosing = $false
+function Set-SettleOpacity([double]$targetOp) {
+    $script:settleTargetOpacity = $targetOp
+    $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(150))
+    $settleCard.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation($targetOp, $dur)))
+}
+
+function Open-SettlePopup([double]$targetOp = 0.78) {
+    $script:settleClosing = $false
+    $script:settleTargetOpacity = $targetOp
+    $hoverPopup.IsOpen = $false
+    $settlePopup.IsOpen = $true
+}
+
+function Close-SettlePopupAnimated {
+    if (-not $settlePopup.IsOpen -or $script:settleClosing) { return }
+    $script:settleClosing = $true
+    $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(175))
+    $backIn = New-Object System.Windows.Media.Animation.BackEase
+    $backIn.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseIn
+    $backIn.Amplitude = 0.38
+    $cubicIn = New-Object System.Windows.Media.Animation.CubicEase
+    $cubicIn.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseIn
+
+    $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(165)))
+    $op.EasingFunction = $cubicIn
+    $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(-7.0, $dur)
+    $ty.EasingFunction = $backIn
+    $sc = New-Object System.Windows.Media.Animation.DoubleAnimation(0.94, $dur)
+    $sc.EasingFunction = $backIn
+    $op.Add_Completed({
+        if ($script:settleClosing) {
+            $settlePopup.IsOpen = $false
+            $script:settleClosing = $false
+        }
+    })
+    $settleCard.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+    $settleCardY.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $ty)
+    $settleCardScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $sc)
+    $settleCardScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $sc.Clone())
+}
+
+$settlePopup.Add_Opened({
+    $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(220))
+    $backOut = New-Object System.Windows.Media.Animation.BackEase
+    $backOut.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+    $backOut.Amplitude = 0.32
+    $cubicOut = New-Object System.Windows.Media.Animation.CubicEase
+    $cubicOut.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+
+    $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $script:settleTargetOpacity, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(150)))
+    $op.EasingFunction = $cubicOut
+    $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(-8.0, 0.0, $dur)
+    $ty.EasingFunction = $backOut
+    $sc = New-Object System.Windows.Media.Animation.DoubleAnimation(0.94, 1.0, $dur)
+    $sc.EasingFunction = $backOut
+    $settleCard.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+    $settleCardY.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $ty)
+    $settleCardScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $sc)
+    $settleCardScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $sc.Clone())
+})
+
+$script:settleLeaveTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:settleLeaveTimer.Interval = [TimeSpan]::FromMilliseconds(180)
+$script:settleLeaveTimer.Add_Tick({
+    $script:settleLeaveTimer.Stop()
+    if ($script:workPhase -ne "settled") { return }
+    if ($mainPill.IsMouseOver -or $settleCard.IsMouseOver) { return }
+    if ($script:settlePeekRemaining -le 0.0) {
+        Close-SettlePopupAnimated
+    } else {
+        Set-SettleOpacity 0.78
+    }
+})
+
+$settleCard.Add_MouseEnter({
+    $script:settleLeaveTimer.Stop()
+    if ($settlePopup.IsOpen) { Set-SettleOpacity 0.99 }
+})
+$settleCard.Add_MouseLeave({
+    $script:settleLeaveTimer.Stop()
+    $script:settleLeaveTimer.Start()
+})
+
+function Populate-SettleReceipt($ct) {
+    $l = Get-L
+    $durTxt = Format-WorkElapsed $script:finalElapsedSec $true
+    $steps = if ($null -ne $ct -and $ct.steps -gt 0) { [int]$ct.steps } else { 1 }
+    $settleMetaTxt.Text = [string]::Format($l.settleSteps, $durTxt, $steps)
+
+    $tok  = if ($null -ne $ct -and $null -ne $ct.tokens) { [double]$ct.tokens } else { 0.0 }
+    $usd  = if ($null -ne $ct -and $null -ne $ct.costUsd) { [double]$ct.costUsd } else { 0.0 }
+    $cac  = if ($null -ne $ct -and $null -ne $ct.cacheTokens) { [double]$ct.cacheTokens } else { 0.0 }
+    $savU = if ($null -ne $ct -and $null -ne $ct.cacheSavedUsd) { [double]$ct.cacheSavedUsd } else { 0.0 }
+    $peak = if ($null -ne $ct -and $null -ne $ct.peakTokens) { [double]$ct.peakTokens } else { 0.0 }
+
+    $settleTokVal.Text  = Format-Tokens $tok
+    $settleCostVal.Text = Format-Currency $usd
+    $hitPct = if ($tok -gt 0) { "{0:F0}%" -f (100.0 * $cac / $tok) } else { "0%" }
+    $savPart = if ($savU -gt 0) { " · $([string]::Format($l.fmtSaved, (Format-Currency $savU)))" } else { "" }
+    $settleCacheVal.Text = "$hitPct$savPart"
+    $spd = if ($script:finalElapsedSec -gt 0) { $tok / $script:finalElapsedSec } else { $tok }
+    $settleSpeedVal.Text = "$(Format-Tokens $spd)/s"
+    $settlePeakTxt.Text  = if ($peak -gt 0) { [string]::Format($l.settlePeak, (Format-Tokens $peak)) } else { "" }
+    $settleFooterTxt.Text = [string]::Format($l.settleFooter, [int]$script:workSettleReturnSec)
+
+    Render-EcgToPaths (Resample-ActiveHistory 56) $workEcgLine $workEcgArea 112.0 24.0 $false
+    Render-EcgToPaths (Resample-ActiveHistory 80) $settleEcgLine $settleEcgArea 274.0 44.0 $false
+}
+
+# Two-phase choreographed morph timer (fade out old -> elastic bounce -> slide in new)
+$script:pendingWorkPhase = ""
+$script:morphSwapTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:morphSwapTimer.Interval = [TimeSpan]::FromMilliseconds(110)
+$script:morphSwapTimer.Add_Tick({
+    $script:morphSwapTimer.Stop()
+    $target = $script:pendingWorkPhase
+    $l = Get-L
+    $isDark = ((Get-ResolvedTheme) -eq "dark")
+    $durIn = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(180))
+    $ease = New-Object System.Windows.Media.Animation.CubicEase
+    $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+
+    if ($target -eq "idle") {
+        $settlePopup.IsOpen = $false
+        $script:ecgTimer.Stop()
+        Set-WorkPulse $false
+        $ultraBgLayer.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(220)))))
+        Apply-WorkVisualStyle $false
+        $workPillContent.Visibility = [System.Windows.Visibility]::Collapsed
+        $defaultPillContent.Visibility = [System.Windows.Visibility]::Visible
+        $mainPill.BorderBrush = if ($isDark) { New-Brush "#3F3F46" } else { New-Brush "#D8E0E8" }
+        $pillShadow.Color = [System.Windows.Media.ColorConverter]::ConvertFromString("#0F172A")
+        $pillShadow.Opacity = if ($isDark) { 0.28 } else { 0.08 }
+
+        $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, $durIn); $op.EasingFunction = $ease
+        $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(-4.0, 0.0, $durIn); $ty.EasingFunction = $ease
+        $defaultPillContent.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+        $defaultPillY.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $ty)
+        Invoke-PillBounce
+        return
+    }
+
+    $defaultPillContent.Visibility = [System.Windows.Visibility]::Collapsed
+    $workPillContent.Visibility = [System.Windows.Visibility]::Visible
+
+    if ($target -eq "running") {
+        $settlePopup.IsOpen = $false
+        $workDot.Visibility = [System.Windows.Visibility]::Visible
+        $workCheckTxt.Visibility = [System.Windows.Visibility]::Collapsed
+        $workCountdownTrack.Visibility = [System.Windows.Visibility]::Collapsed
+        $workEcgHead.Visibility = [System.Windows.Visibility]::Visible
+        $workEcgHeadGlow.Visibility = [System.Windows.Visibility]::Visible
+        $workPhaseLbl.Text = $l.workRunLbl
+        Apply-WorkVisualStyle $true
+        $ultraBgLayer.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0.96, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(240)))))
+        $mainPill.BorderBrush = New-Brush "#A78BFA"
+        $pillShadow.Color = [System.Windows.Media.ColorConverter]::ConvertFromString("#7C3AED")
+        $pillShadow.Opacity = if ($isDark) { 0.42 } else { 0.24 }
+        Set-WorkPulse $true
+        $script:ecgTimer.Start()
+    } elseif ($target -eq "settled") {
+        $script:ecgTimer.Stop()
+        Set-WorkPulse $false
+        $ultraBgLayer.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(240)))))
+        Apply-WorkVisualStyle $false
+        $workDot.Visibility = [System.Windows.Visibility]::Collapsed
+        $workCheckTxt.Visibility = [System.Windows.Visibility]::Visible
+        $workEcgHead.Visibility = [System.Windows.Visibility]::Collapsed
+        $workEcgHeadGlow.Visibility = [System.Windows.Visibility]::Collapsed
+        $workCountdownTrack.Visibility = [System.Windows.Visibility]::Visible
+        $workPhaseLbl.Text = $l.workDoneLbl
+        $workTimerTxt.Text = Format-WorkElapsed $script:finalElapsedSec $true
+        $workTokensTxt.Text = Format-Tokens $script:targetTurnTokens
+        $workCostTxt.Text   = Format-Currency $script:targetTurnCostUsd
+        $mainPill.BorderBrush = if ($isDark) { New-Brush "#059669" } else { New-Brush "#6EE7B7" }
+        $pillShadow.Color = [System.Windows.Media.ColorConverter]::ConvertFromString("#10B981")
+        $pillShadow.Opacity = if ($isDark) { 0.32 } else { 0.16 }
+        Populate-SettleReceipt $script:lastTurnObj
+        $sc = New-Object System.Windows.Media.Animation.DoubleAnimation(0.5, 1.0, $durIn); $sc.EasingFunction = $ease
+        $workCheckScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $sc)
+        $workCheckScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $sc.Clone())
+        $turnSteps = if ($null -ne $script:lastTurnObj -and $null -ne $script:lastTurnObj.steps) { [int]$script:lastTurnObj.steps } else { 0 }
+        if ($turnSteps -ge 2 -and $window.Opacity -gt 0 -and -not $script:menuOpen -and -not $script:isDragging) {
+            $initOp = if ($mainPill.IsMouseOver) { 0.99 } else { 0.78 }
+            Open-SettlePopup $initOp
+        } else {
+            $script:settlePeekRemaining = 0.0
+        }
+    }
+
+    $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, $durIn); $op.EasingFunction = $ease
+    $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(5.0, 0.0, $durIn); $ty.EasingFunction = $ease
+    $workPillContent.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+    $workPillY.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $ty)
+    Invoke-PillBounce
+})
+
+function Set-WorkPhase([string]$phase) {
+    $prev = $script:workPhase
+    if ($prev -eq $phase) { return }
+    $script:workPhase = $phase
+    $script:pendingWorkPhase = $phase
+    $script:morphSwapTimer.Stop()
+
+    $durOut = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(105))
+    $ease = New-Object System.Windows.Media.Animation.CubicEase
+    $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseIn
+
+    if ($prev -eq "idle") {
+        $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $durOut); $op.EasingFunction = $ease
+        $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(-4.0, $durOut); $ty.EasingFunction = $ease
+        $defaultPillContent.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+        $defaultPillY.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $ty)
+    } else {
+        if ($phase -eq "idle") { Close-SettlePopupAnimated }
+        $op = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $durOut); $op.EasingFunction = $ease
+        $ty = New-Object System.Windows.Media.Animation.DoubleAnimation(4.0, $durOut); $ty.EasingFunction = $ease
+        $workPillContent.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $op)
+        $workPillY.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $ty)
+    }
+    $script:morphSwapTimer.Start()
+}
+
+function Update-WorkModeFromState($d) {
+    if (-not $cfg.workMode) {
+        if ($script:workPhase -ne "idle") { Set-WorkPhase "idle" }
+        return
+    }
+    $ct = $d.currentTurn
+    if ($null -eq $ct -or -not $ct.id) { return }
+    $script:lastTurnObj = $ct
+
+    $fhPctTxt = if ($null -ne $d.fiveHour -and $null -ne $d.fiveHour.pct) { "5h $([int]$d.fiveHour.pct)%" } else { "5h --%" }
+    $workMiniQuotaTxt.Text = $fhPctTxt
+
+    $turnKey = "$($ct.convId)|$($ct.id)"
+    $isRun = [bool]$ct.isRunning
+
+    if (-not $script:seenInitialTurnKey) {
+        $script:seenInitialTurnKey = $true
+        $script:activeTurnKey = $turnKey
+        $script:lastTurnTokens = if ($null -ne $ct.tokens) { [double]$ct.tokens } else { 0.0 }
+        if (-not $isRun) { return }
+    }
+
+    $isNewPrompt = ($turnKey -ne $script:activeTurnKey)
+    if ($isNewPrompt) {
+        $script:activeTurnKey = $turnKey
+        $script:lastTurnTokens = 0.0
+        $script:settleElapsedSec = 0.0
+        $script:settlePeekRemaining = 0.0
+        Reset-EcgBuffer
+        $script:turnStartUtc = if ($ct.startMs -gt 0) { [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$ct.startMs).UtcDateTime } else { [DateTime]::UtcNow }
+        Set-WorkPhase "running"
+    } elseif ($isRun -and $script:workPhase -ne "running") {
+        $script:settleElapsedSec = 0.0
+        $script:settlePeekRemaining = 0.0
+        Reset-EcgBuffer
+        $script:turnStartUtc = if ($ct.startMs -gt 0) { [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$ct.startMs).UtcDateTime } else { [DateTime]::UtcNow }
+        Set-WorkPhase "running"
+    }
+
+    if ($script:workPhase -in @("running", "settled")) {
+        $tTok = if ($null -ne $ct.tokens) { [double]$ct.tokens } else { 0.0 }
+        $tUsd = if ($null -ne $ct.costUsd) { [double]$ct.costUsd } else { 0.0 }
+        if ($script:workPhase -eq "running" -and $tTok -gt $script:lastTurnTokens) {
+            Inject-EcgSpike ($tTok - $script:lastTurnTokens)
+        }
+        $script:lastTurnTokens = $tTok
+        $script:targetTurnTokens = $tTok
+        $script:targetTurnCostUsd = $tUsd
+        if ($script:workPhase -eq "settled") {
+            $script:dispTurnTokens = $tTok
+            $script:dispTurnCostUsd = $tUsd
+            $workTokensTxt.Text = Format-Tokens $tTok
+            $workCostTxt.Text   = Format-Currency $tUsd
+        }
+    }
+
+    if ($script:workPhase -eq "running" -and -not $isRun) {
+        $elapsed = [int][Math]::Max(1, [Math]::Round(([DateTime]::UtcNow - $script:turnStartUtc).TotalSeconds))
+        if (-not $isNewPrompt -or $elapsed -ge 3) {
+            $script:finalElapsedSec = $elapsed
+            $script:settleElapsedSec = 0.0
+            $script:settlePeekRemaining = $script:workPeekSec
+            Set-WorkPhase "settled"
+        }
+    }
 }
 
 # Context menu actions
@@ -2003,6 +3446,13 @@ foreach ($tKey in @($themeMenuMap.Keys)) {
         }
     })
 }
+$menuWorkMode.Add_Click({
+    $cfg.workMode = [bool]$menuWorkMode.IsChecked
+    Save-OverlayConfig
+    if (-not $cfg.workMode -and $script:workPhase -ne "idle") {
+        Set-WorkPhase "idle"
+    }
+})
 $menuNotify.Add_Click({
     $cfg.notifications = [bool]$menuNotify.IsChecked
     Save-OverlayConfig
@@ -2026,6 +3476,7 @@ $window.ContextMenu.Add_Opened({
     $script:menuOpen = $true
     $script:popupOpenTimer.Stop()
     $hoverPopup.IsOpen = $false
+    $settlePopup.IsOpen = $false
 })
 $window.ContextMenu.Add_Closed({ $script:menuOpen = $false })
 
@@ -2044,9 +3495,54 @@ $trackTimer.Add_Tick({
         $script:fetchProc = $null
     }
 
-    # Check every ~3s (20 * 150ms): refresh on transcript change, OS theme change, or idle interval
+    # Live 1s stopwatch + decoupled 5s auto-peek & 15s hover-pause countdown in Work Mode
+    if ($script:workPhase -eq "running" -and $script:turnStartUtc -gt [DateTime]::MinValue) {
+        $secNow = [int][Math]::Max(0, [Math]::Floor(([DateTime]::UtcNow - $script:turnStartUtc).TotalSeconds))
+        $fmtNow = Format-WorkElapsed $secNow $false
+        if ($workTimerTxt.Text -ne $fmtNow) { $workTimerTxt.Text = $fmtNow }
+    } elseif ($script:workPhase -eq "settled") {
+        $isHovered = ($mainPill.IsMouseOver -or $settleCard.IsMouseOver)
+        # Hovering slows the countdown bar to a graceful 0.2x pace instead of freezing it completely
+        $dt = if ($isHovered) { 0.03 } else { 0.15 }
+        # Visual feedback when countdown bar slows down to 0.2x on hover (luminous amber-gold shimmer)
+        if ($script:settleBarSlowVisual -ne $isHovered) {
+            $script:settleBarSlowVisual = $isHovered
+            $cb = New-Object System.Windows.Media.LinearGradientBrush
+            $cb.StartPoint = New-Object System.Windows.Point(0, 0.5); $cb.EndPoint = New-Object System.Windows.Point(1, 0.5)
+            if ($isHovered) {
+                $cb.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#F59E0B"), 0.0)))
+                $cb.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#FCD34D"), 0.55)))
+                $cb.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#FEF08A"), 1.0)))
+                $workCountdownTrack.Background = New-Brush "#30F59E0B"
+            } else {
+                $cb.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#3B82F6"), 0.0)))
+                $cb.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#10B981"), 0.6)))
+                $cb.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString("#34D399"), 1.0)))
+                $workCountdownTrack.Background = New-Brush "#2010B981"
+            }
+            $workCountdownBar.Background = $cb
+        }
+        $script:settleElapsedSec += $dt
+        if (-not $isHovered -and $script:settlePeekRemaining -gt 0.0) {
+            $script:settlePeekRemaining = [Math]::Max(0.0, $script:settlePeekRemaining - 0.15)
+            if ($script:settlePeekRemaining -le 0.0 -and $settlePopup.IsOpen) {
+                Close-SettlePopupAnimated
+            }
+        }
+        $remainSec = [Math]::Max(0.0, $script:workSettleReturnSec - $script:settleElapsedSec)
+        $trackW = if ($workCountdownTrack.ActualWidth -gt 10) { $workCountdownTrack.ActualWidth } else { 280.0 }
+        $workCountdownBar.Width = [Math]::Max(0.0, [Math]::Round($trackW * ($remainSec / $script:workSettleReturnSec), 1))
+        $remInt = [int][Math]::Ceiling($remainSec)
+        $settleFooterTxt.Text = [string]::Format((Get-L).settleFooter, $remInt)
+        if ($remainSec -le 0.0) {
+            Set-WorkPhase "idle"
+        }
+    }
+
+    # Check every ~0.75s while running (5 * 150ms) or ~3s while idle (20 * 150ms)
     $script:tickCount++
-    if ($script:tickCount -ge 20) {
+    $pollThreshold = if ($script:workPhase -eq "running") { 5 } else { 20 }
+    if ($script:tickCount -ge $pollThreshold) {
         $script:tickCount = 0
         if ($cfg.theme -eq "auto") {
             $curSysTheme = Get-SystemTheme
@@ -2059,7 +3555,7 @@ $trackTimer.Add_Tick({
         }
         $sig = Get-TranscriptSignature
         $idleSec = ([DateTime]::UtcNow - $script:lastFetchUtc).TotalSeconds
-        if (($sig -ne $script:lastTranscriptSig) -or ($idleSec -ge $script:idleRefreshSeconds)) {
+        if (($script:workPhase -eq "running") -or ($sig -ne $script:lastTranscriptSig) -or ($idleSec -ge $script:idleRefreshSeconds)) {
             Start-DataFetch
         }
     }
@@ -2087,6 +3583,7 @@ $trackTimer.Add_Tick({
 
     if ($script:targetHwnd -eq [IntPtr]::Zero -or [OverlayNative]::IsIconic($script:targetHwnd) -or -not [OverlayNative]::IsWindowVisible($script:targetHwnd)) {
         if ($hoverPopup.IsOpen) { $hoverPopup.IsOpen = $false }
+        if ($settlePopup.IsOpen) { $settlePopup.IsOpen = $false }
         if ($window.Opacity -gt 0) {
             $window.Opacity = 0
             $window.IsHitTestVisible = $false
@@ -2140,6 +3637,9 @@ $trackTimer.Add_Tick({
 
 $window.Add_Closed({
     $trackTimer.Stop()
+    $script:ecgTimer.Stop()
+    $script:morphSwapTimer.Stop()
+    $script:settleLeaveTimer.Stop()
     $script:popupOpenTimer.Stop()
     $script:popupCloseTimer.Stop()
     $script:notifyCleanupTimer.Stop()

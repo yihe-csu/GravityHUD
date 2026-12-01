@@ -99,16 +99,46 @@ function scanTranscript(filePath, fallbackMtimeMs) {
   let lastModel = '';
   let lastActivityMs = 0;
   let costUsd = 0;
+  let inputCostUsd = 0;
+  let cacheCostUsd = 0;
+  let outputCostUsd = 0;
   let cacheSavedUsd = 0;
+  let turnId = '';
+  let turnStartMs = 0;
+  let turnLastEventMs = 0;
+  let turnTokens = 0;
+  let turnCacheTokens = 0;
+  let turnInputTokens = 0;
+  let turnOutputTokens = 0;
+  let turnCostUsd = 0;
+  let turnCacheSavedUsd = 0;
+  let turnPeakTokens = 0;
+  let turnSteps = 0;
   const byDay = {};
   const costUsdByDay = {};
   const fallbackKey = toLocalDateKey(fallbackMtimeMs || Date.now());
   const text = readFileSync(filePath, 'utf8');
   for (const line of text.split(/\r?\n/)) {
     if (!line || line.length < 2) continue;
-    if (!line.includes('input_tokens') && !line.includes('output_tokens') && !line.includes('"model"')) continue;
+    if (!line.includes('input_tokens') && !line.includes('output_tokens') && !line.includes('"model"') && !line.includes('USER_INPUT')) continue;
     try {
       const r = JSON.parse(line);
+      const ts = r.created_at ? Date.parse(r.created_at) : NaN;
+      if (r.type === 'USER_INPUT') {
+        turnId = r.created_at || String(Number.isFinite(ts) ? ts : Date.now());
+        turnStartMs = Number.isFinite(ts) ? ts : (fallbackMtimeMs || Date.now());
+        turnLastEventMs = turnStartMs;
+        turnTokens = 0;
+        turnCacheTokens = 0;
+        turnInputTokens = 0;
+        turnOutputTokens = 0;
+        turnCostUsd = 0;
+        turnCacheSavedUsd = 0;
+        turnPeakTokens = 0;
+        turnSteps = 0;
+      }
+      if (Number.isFinite(ts) && ts > turnLastEventMs) turnLastEventMs = ts;
+
       const inp = typeof r.input_tokens === 'number' ? r.input_tokens : 0;
       const out = typeof r.output_tokens === 'number' ? r.output_tokens : 0;
       const cac = typeof r.cache_read_tokens === 'number' ? r.cache_read_tokens : 0;
@@ -119,12 +149,28 @@ function scanTranscript(filePath, fallbackMtimeMs) {
       const sum = inp + out + cac;
       if (sum > 0) {
         const p = getModelPricingUsd(r.model || lastModel);
-        const lineUsd = (inp * p.input + cac * p.cache + out * p.output) / 1e6;
+        const inpU = (inp * p.input) / 1e6;
+        const cacU = (cac * p.cache) / 1e6;
+        const outU = (out * p.output) / 1e6;
+        const lineUsd = inpU + cacU + outU;
         const savedUsd = (cac * Math.max(0, p.input - p.cache)) / 1e6;
+        inputCostUsd += inpU;
+        cacheCostUsd += cacU;
+        outputCostUsd += outU;
         costUsd += lineUsd;
         cacheSavedUsd += savedUsd;
 
-        const ts = r.created_at ? Date.parse(r.created_at) : NaN;
+        if (turnId) {
+          turnTokens += sum;
+          turnCacheTokens += cac;
+          turnInputTokens += inp;
+          turnOutputTokens += out;
+          turnCostUsd += lineUsd;
+          turnCacheSavedUsd += savedUsd;
+          if (sum > turnPeakTokens) turnPeakTokens = sum;
+          turnSteps += 1;
+        }
+
         const key = Number.isFinite(ts) ? toLocalDateKey(ts) : fallbackKey;
         byDay[key] = (byDay[key] || 0) + sum;
         costUsdByDay[key] = (costUsdByDay[key] || 0) + lineUsd;
@@ -132,7 +178,22 @@ function scanTranscript(filePath, fallbackMtimeMs) {
       }
     } catch {}
   }
-  return { input, output, cacheRead, lastModel, byDay, costUsdByDay, costUsd, cacheSavedUsd, lastActivityMs };
+  const lastTurn = turnId
+    ? {
+        id: turnId,
+        startMs: turnStartMs,
+        lastEventMs: turnLastEventMs,
+        tokens: turnTokens,
+        cacheTokens: turnCacheTokens,
+        inputTokens: turnInputTokens,
+        outputTokens: turnOutputTokens,
+        costUsd: Math.round(turnCostUsd * 10000) / 10000,
+        cacheSavedUsd: Math.round(turnCacheSavedUsd * 10000) / 10000,
+        peakTokens: turnPeakTokens,
+        steps: turnSteps,
+      }
+    : null;
+  return { input, output, cacheRead, lastModel, byDay, costUsdByDay, costUsd, inputCostUsd, cacheCostUsd, outputCostUsd, cacheSavedUsd, lastActivityMs, lastTurn };
 }
 
 function computeTotalTokens(nowMs) {
@@ -142,6 +203,9 @@ function computeTotalTokens(nowMs) {
   let totalOutput = 0;
   let totalCache = 0;
   let totalCostUsd = 0;
+  let totalInputCostUsd = 0;
+  let totalCacheCostUsd = 0;
+  let totalOutputCostUsd = 0;
   let totalCacheSavedUsd = 0;
   let convCount = 0;
   let latestMtime = 0;
@@ -149,6 +213,8 @@ function computeTotalTokens(nowMs) {
   let latestSessionTokens = 0;
   let latestSessionCostUsd = 0;
   let latestModel = '';
+  let latestConvId = '';
+  let latestTurn = null;
   const allDays = {};
   const allCostUsdDays = {};
 
@@ -166,7 +232,7 @@ function computeTotalTokens(nowMs) {
       convCount++;
       const prev = cache[tPath];
       let rec;
-      if (prev && prev.size === st.size && prev.mtimeMs === st.mtimeMs && 'costUsd' in prev && 'costUsdByDay' in prev && prev.pricingSig === activePricing.sig) {
+      if (prev && prev.size === st.size && prev.mtimeMs === st.mtimeMs && 'lastTurn' in prev && (!prev.lastTurn || 'cacheTokens' in prev.lastTurn) && 'inputCostUsd' in prev && 'costUsdByDay' in prev && prev.pricingSig === activePricing.sig) {
         rec = prev;
       } else {
         const scanned = scanTranscript(tPath, st.mtimeMs);
@@ -178,6 +244,9 @@ function computeTotalTokens(nowMs) {
       totalOutput += rec.output || 0;
       totalCache += rec.cacheRead || 0;
       totalCostUsd += rec.costUsd || 0;
+      totalInputCostUsd += rec.inputCostUsd || 0;
+      totalCacheCostUsd += rec.cacheCostUsd || 0;
+      totalOutputCostUsd += rec.outputCostUsd || 0;
       totalCacheSavedUsd += rec.cacheSavedUsd || 0;
       if (rec.byDay) {
         for (const [k, v] of Object.entries(rec.byDay)) {
@@ -194,6 +263,8 @@ function computeTotalTokens(nowMs) {
       }
       if (st.mtimeMs >= latestMtime) {
         latestMtime = st.mtimeMs;
+        latestConvId = ent.name;
+        latestTurn = rec.lastTurn || null;
         latestSessionTokens = (rec.input || 0) + (rec.output || 0) + (rec.cacheRead || 0);
         latestSessionCostUsd = rec.costUsd || 0;
         if (rec.lastModel) latestModel = rec.lastModel;
@@ -233,11 +304,16 @@ function computeTotalTokens(nowMs) {
     latestSessionCostUsd,
     latestSessionCostCny: latestSessionCostUsd * USD_TO_CNY,
     latestModel,
+    latestConvId,
+    latestTurn,
     todayTokens,
     todayCostUsd,
     todayCostCny: todayCostUsd * USD_TO_CNY,
     totalCostUsd,
     totalCostCny: totalCostUsd * USD_TO_CNY,
+    inputCostUsd: totalInputCostUsd,
+    cacheCostUsd: totalCacheCostUsd,
+    outputCostUsd: totalOutputCostUsd,
     totalCacheSavedUsd,
     totalCacheSavedCny: totalCacheSavedUsd * USD_TO_CNY,
     dailySparkline,
@@ -416,6 +492,31 @@ async function fetchLocalLsFiveHour(nowMs) {
   return map;
 }
 
+async function fetchConversationRunState(convId) {
+  if (!convId) return '';
+  const ep = discoverLocalLsEndpoint();
+  if (!ep) return '';
+  try {
+    const res = await fetch(`${ep.base}/product.v1.ConversationService/GetConversation`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Connect-Protocol-Version': '1',
+        'x-codeium-csrf-token': ep.token,
+        'x-antigravity-csrf-token': ep.token,
+      },
+      body: JSON.stringify({ conversationId: convId }),
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!res.ok) return '';
+    const data = await res.json();
+    const conv = data?.conversation || data || {};
+    return String(conv?.state?.runState || '');
+  } catch {
+    return '';
+  }
+}
+
 async function main() {
   const nowMs = Date.now();
   const totals = computeTotalTokens(nowMs);
@@ -429,7 +530,7 @@ async function main() {
 
   let usageGroups = [];
   let weeklyFetchedAt = prevWeeklyAt;
-  let source = 'local-ls+cached-weekly';
+  let source = 'ag-pulse+cached-weekly';
 
   if (needAgy) {
     try {
@@ -482,6 +583,18 @@ async function main() {
     if (!err) err = String(e?.message || e);
   }
 
+  // 3) Check live runState of the most recent conversation for Work Mode (Dynamic Island)
+  const runState = await fetchConversationRunState(totals.latestConvId);
+  const isRunning = /RUNNING|IN_PROGRESS/i.test(runState);
+  const currentTurn = totals.latestTurn
+    ? {
+        convId: totals.latestConvId,
+        ...totals.latestTurn,
+        runState,
+        isRunning,
+      }
+    : null;
+
   const isClaudeOrGpt = /claude|gpt/i.test(totals.latestModel || '');
   const activeGroup =
     usageGroups.find((g) => (isClaudeOrGpt ? /claude|gpt/i.test(g.name) : /gemini/i.test(g.name))) ||
@@ -493,7 +606,8 @@ async function main() {
     ok: usageGroups.length > 0,
     error: err,
     source,
-    isActive: totals.isActive,
+    isActive: totals.isActive || isRunning,
+    currentTurn,
     weeklyFetchedAt,
     weeklyUpdatedAt: weeklyFetchedAt ? new Date(weeklyFetchedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '--',
     totalTokens: totalAll,
@@ -504,6 +618,9 @@ async function main() {
     todayTokens: totals.todayTokens,
     todayTokensText: fmtChineseTokens(totals.todayTokens),
     totalCostUsd: Math.round(totals.totalCostUsd * 10000) / 10000,
+    inputCostUsd: Math.round(totals.inputCostUsd * 10000) / 10000,
+    cacheCostUsd: Math.round(totals.cacheCostUsd * 10000) / 10000,
+    outputCostUsd: Math.round(totals.outputCostUsd * 10000) / 10000,
     todayCostUsd: Math.round(totals.todayCostUsd * 10000) / 10000,
     sessionCostUsd: Math.round(totals.latestSessionCostUsd * 10000) / 10000,
     cacheSavedUsd: Math.round(totals.totalCacheSavedUsd * 10000) / 10000,

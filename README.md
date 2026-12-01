@@ -5,13 +5,14 @@
 # GravityHUD
 
 **A lightweight, zero-dependency Windows title-bar HUD for Google Antigravity.**  
-Live `5h` / `Weekly` quota tracking, time-pacing markers, living pulse telemetry, zero-shift floating deltas, interactive 7-day sparkline, 6-language & 6-currency localization, and automatic Windows theme sync — natively docked to your Antigravity window.
+Live `5h` / `Weekly` quota tracking, **Codex Ultra-inspired Violet Stardust Live Run Mode** with clickable Cumulative Climb ↔ QRS ECG waveforms, auto-peek Settlement Receipts, time-pacing markers, spring-physics popovers, 6-language & 6-currency localization, and automatic Windows theme sync — natively docked to your Antigravity window.
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=flat-square&logo=windows)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B%20WPF-5391FE?style=flat-square&logo=powershell)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-10B981?style=flat-square)
-![i18n](https://img.shields.io/badge/Locales-6%20Languages%20%26%20Currencies-8B5CF6?style=flat-square)
+![Live Run HUD](https://img.shields.io/badge/Live%20Run-Ultra%20Stardust%20%2B%20ECG-8B5CF6?style=flat-square)
+![i18n](https://img.shields.io/badge/Locales-6%20Languages%20%26%20Currencies-0EA5E9?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)
 
 <br />
@@ -71,9 +72,46 @@ When a new model turn finishes, the status dot breathes with a soft radar halo a
   - **Bar to the right of the tick** (slate/light tick, e.g. `5h` at `61%` above): You have more quota left than time left — comfortable pace.
   - **Bar to the left of the tick** (amber tick `#D97706`, e.g. `Wk` at `76%` above): You are burning faster than the linear time window — heads-up before you run dry.
 
-### 3. Interactive Hover Popover Card
+### 3. Live Run Mode — Ultra Violet Stardust & Dual Waveform
 
-Hovering over the pill opens an interactive WPF `Popup` with a crisp `120ms` cubic-ease `Opacity` + `TranslateY` + `Scale` animation:
+When an Antigravity turn starts running, the pill elastically morphs into **Live Run Mode**: a royal-blue → electric-violet gradient glass pill with `1px` top specular highlight, 18 parallax white stardust micro-streaks drifting right-to-left (with soft edge-fade masks), smooth count-up token & spend tweening, and a **clickable 20fps waveform** that toggles instantly between **Cumulative Climb** and **QRS ECG Pulse** (click either preview below to watch the live MP4 capture):
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="docs/demo-work-ecg.mp4"><img src="docs/work-running-ecg.png" alt="Live Run Mode - Ultra Stardust + QRS ECG Pulse" width="350" /></a><br />
+      <sub><b>Ultra Stardust · QRS ECG Pulse</b> (<a href="docs/demo-work-ecg.mp4">▶ Watch 6s MP4</a>)</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="docs/demo-work-climb.mp4"><img src="docs/work-running-climb.png" alt="Live Run Mode - Ultra Stardust + Cumulative Climb" width="350" /></a><br />
+      <sub><b>Ultra Stardust · Cumulative Climb</b> (<a href="docs/demo-work-climb.mp4">▶ Watch 4s MP4</a>)</sub>
+    </td>
+  </tr>
+</table>
+
+When a multi-step turn (`≥ 2` steps) finishes, the pill smoothly transitions to **Settlement Mode** for `15s` with an auto-peek translucent **Run Settlement Receipt** (`5s` peek, `BackEase` spring bounce). Hovering the pill or receipt focuses it to full opacity and **slows the countdown bar to `0.2x`** (shifting the bar to a luminous **amber-gold shimmer**), then seamlessly morphs back to the default quota pill:
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/work-settled-climb.png" alt="Run Settlement Receipt - Cumulative Climb & Amber Slow-Mo Bar" width="340" /><br />
+      <sub><b>Settlement · Cumulative Climb</b> (note the amber-gold <code>0.2x</code> hover slow-mo bar)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/work-settled-ecg.png" alt="Run Settlement Receipt - Frozen QRS ECG Replay" width="310" /><br />
+      <sub><b>Settlement · Frozen QRS ECG Replay</b> (click waveform to toggle view)</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/work-settled-zh.png" alt="Localized Chinese Settlement Receipt" width="340" /><br />
+  <sub><b>Localized Settlement Receipt (<code>zh-CN</code>)</b>: full currency, unit (<code>万</code>), and cache savings localization</sub>
+</p>
+
+### 4. Interactive Hover Popover Card
+
+Hovering over the default pill opens an interactive WPF `Popup` with **`BackEase` spring overshoot** on open, anticipation pull-back on close, and `1px` Linear/Raycast top specular glass rims:
 
 <table>
   <tr>
@@ -90,13 +128,13 @@ Hovering over the pill opens an interactive WPF `Popup` with a crisp `120ms` cub
 
 | Card Region | Design Detail |
 | :--- | :--- |
-| **Header & Model Pill** | Displays the active model tag (e.g., `gemini-4-neon-medium`) auto-detected from recent transcripts. |
-| **Dual Model-Pool Bars** | Tracks both **Gemini Models** and **Claude and GPT models** across `5h` & `Weekly` pools with reset countdowns and pacing ticks. |
-| **Segmented Donut Chart** | Vector rounded-cap arcs breaking down **Cache Hit** (emerald), **Input** (blue), and **Output** (violet) with tabular percentages. |
-| **Interactive 7-Day Sparkline** | Move your cursor into the card and **hover any of the 7 daily bars** to inspect that exact day's date, token volume, and localized spend. |
-| **Spend & Cache Savings** | Shows API-equivalent total spend (`Est. Total $15.00`) right next to how much prompt caching saved you (`Saved $59.92`). |
+| **Header & Model Pill** | Displays the active model tag (e.g., `gemini-4-neon-high`) auto-detected from recent transcripts. |
+| **Dual Model-Pool Bars** | Tracks both **Gemini Models** and **Claude and GPT models** across `5h` & `Weekly` pools; hover any row to reveal the exact local reset clock & pace delta. |
+| **Interactive Donut Chart** | Vector rounded-cap arcs breaking down **Cache Hit** (emerald), **Input** (blue), and **Output** (violet) with **bidirectional radial-scaling Donut ↔ Legend hover**. |
+| **Interactive 7-Day Sparkline** | Hover any of the 7 daily bars to lift it and open a floating dark callout bubble with that day's date, token volume, and localized spend. |
+| **Spend & Cache Savings** | Shows API-equivalent total spend (`Est. Total $24.61`) right next to how much prompt caching saved you (`Saved $110.6`). |
 
-### 4. Right-Click Menu & 6-Locale i18n
+### 5. Right-Click Menu & 6-Locale i18n
 
 Right-click anywhere on the pill for instant controls — including **0ms live switching** across 6 languages & currencies, `Auto / Light / Dark` theme sync, `<15% / 100%` quota alerts, and one-click Windows startup:
 
@@ -170,11 +208,12 @@ flowchart LR
 
 | Action | Behavior |
 | :--- | :--- |
-| **Hover Pill** | Opens the interactive frosted popover (`120ms` slide + fade + scale) |
-| **Hover 7-Day Sparkline Bar** | Shows that specific day's date, token volume, and localized spend |
+| **Hover Pill** | Opens the interactive frosted popover with `BackEase` spring animation (or re-expands & slows the Settlement Receipt to `0.2x` during settlement) |
+| **Click Live Waveform** | Toggles between **Cumulative Climb** and **QRS ECG Pulse** (with a brief corner mode badge) |
+| **Hover Donut / Legend / Bars** | Bidirectional radial arc scaling, floating 7-day sparkline callout, and exact local reset time + pace delta |
 | **Left-Click Left Number** | Cycles 5 display modes (`total` → `today` → `costToday` → `costTotal` → `session`) |
 | **Left-Click & Drag** | Repositions the pill relative to Antigravity's top-right corner (auto-saved) |
-| **Right-Click Pill** | Refresh / Switch View / Language / Theme (`Auto/Light/Dark`) / Quota Alerts / Start with Windows / Reset Position / Exit |
+| **Right-Click Pill** | Refresh / Display Mode / Language / Theme (`Auto/Light/Dark`) / Live Run Mode / Quota Alerts / Start with Windows / Reset Position / Exit |
 
 ---
 
@@ -221,11 +260,18 @@ GravityHUD/
 │   ├── pill-light.png           # Compact title-bar pill (light)
 │   ├── pill-dark.png            # Compact title-bar pill (dark)
 │   ├── pill-delta-pulse.png     # Live floating delta badge & radar pulse halo
-│   ├── card-light.png           # Expanded popover card detail (light)
-│   ├── card-dark.png            # Expanded popover card detail (dark)
+│   ├── work-running-ecg.png     # Live Run Mode: Ultra stardust + QRS ECG pulse
+│   ├── work-running-climb.png   # Live Run Mode: Ultra stardust + cumulative climb
+│   ├── work-settled-climb.png   # Settlement receipt + amber 0.2x hover slow-mo bar
+│   ├── work-settled-ecg.png     # Settlement receipt + frozen QRS ECG replay
+│   ├── work-settled-zh.png      # Localized Chinese settlement receipt
+│   ├── demo-work-ecg.mp4        # 6s video capture: Ultra stardust + QRS ECG
+│   ├── demo-work-climb.mp4      # 4s video capture: Ultra stardust + cumulative climb
+│   ├── card-light.png           # Expanded popover card detail (light, v1.2)
+│   ├── card-dark.png            # Expanded popover card detail (dark, v1.2)
 │   └── context-menu-i18n.png    # Right-click menu & 6-language submenu
-├── overlay.ps1                  # WPF HUD, interactive Popup, i18n, Win32 Z-order tracking
-├── fetch-state.mjs              # Local LS RPC, transcript scanner, USD cost & 7d sparkline
+├── overlay.ps1                  # WPF HUD, Ultra stardust & ECG engine, spring popovers, i18n
+├── fetch-state.mjs              # Local LS RPC, live run state, transcript scanner, USD costs
 ├── start_overlay.vbs            # Silent background launcher & single-instance reloader
 ├── stop_overlay.cmd             # One-click stopper
 ├── overlay-config.example.json  # Configuration template (theme, lang, proxy, pricing)
