@@ -9,12 +9,12 @@
 
 [English](README.md) | **简体中文**
 
-![Version](https://img.shields.io/badge/Version-v1.2-6366F1?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.3.0-6366F1?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=flat-square&logo=windows)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B%20WPF-5391FE?style=flat-square&logo=powershell)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-10B981?style=flat-square)
-![Live Run HUD](https://img.shields.io/badge/Live%20Run-Ultra%20Stardust%20%2B%20ECG-8B5CF6?style=flat-square)
+![Live Run HUD](https://img.shields.io/badge/Live%20Run-8%20Skins%20%2B%20ECG-8B5CF6?style=flat-square)
 ![i18n](https://img.shields.io/badge/Locales-6%20Languages%20%26%20Currencies-0EA5E9?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)
 
@@ -43,12 +43,13 @@
 
 ## 核心能力速览
 
-在 **Google Antigravity** 进行长时间 Agent 编程时，`5h` 滚动限额、每周配额和单轮 Token 消耗往往不知不觉就触顶。**GravityHUD**（`v1.2`）直接将一枚原生 WPF 玻璃胶囊吸附在 Antigravity 标题栏上，**零改包、零 CDP 调试端口、零前端注入、零外部插件依赖、无需编译**，抬眼即见全局状态。
+在 **Google Antigravity** 进行长时间 Agent 编程时，`5h` 滚动限额、每周配额和单轮 Token 消耗往往不知不觉就触顶。**GravityHUD**（`v1.3.0`）直接将一枚原生 WPF 玻璃胶囊吸附在 Antigravity 标题栏上，**零改包、零 CDP 调试端口、零前端注入、零外部插件依赖、无需编译**，抬眼即见全局状态。
 
 | 核心能力 | 功能说明 |
 | :--- | :--- |
 | **零侵入原生窗口吸附** | 纯 Win32 窗口归属（`GWL_HWNDPARENT` + `WS_EX_NOACTIVATE`）贴合标题栏。**绝不解包/篡改官方应用、不开启 CDP、不注入 DOM/JS、不碰 `state.vscdb`、不抢键盘焦点**。 |
-| **Ultra 紫光星尘运行态** | 对话任务运行时弹性变形为蓝紫电光玻璃胶囊：带 `1px` 顶部镜面高光、18 颗视差飘移的白色微拖尾星尘（左右羽化渐隐），以及平滑跳动的实时 Token 与费用计数。 |
+| **8 款工作模式皮肤（6 经典 + 2 动态）** | 右键 `0ms` 实时切换：**Ultra 紫光星尘**、**北极极光**、**极简液态玻璃**、**赛博示波器**、**熔岩超频**、**深海声呐**，以及两套数据驱动动态主题：**成本温度自适应**（按本轮花费自动从极光 → Ultra 紫 → 熔岩升温）与**曲速引擎**（Token 爆发时星尘拉长成曲速光轨并 3.2x 加速）。 |
+| **默认面板 · 额度气压计** | 默认待机态专属氛围反馈（可开关）：5h 剩余 `>50%` 保持纯净玉白/曜石，`20%–50%` 泛起暖琥珀微光描边，`≤20%` 切换绯红预警光晕，余光即可感知余量。 |
 | **20fps 可点击双波形引擎** | 运行或结算期间点击波形框，随时在 **累计爬升曲线（Climb）** 与 **QRS 心电脉冲（ECG）** 之间切换，左上角附带轻量化模式角标回显。 |
 | **自动弹出结算小票** | 多步任务（`≥ 2` 步）结束后自动弹出一张半透明结算小票（`5s` 预览 + `BackEase` 微反弹动效），支持冻结波形回放、峰值步消耗、缓存节省金额；悬停胶囊或小票时 15s 倒计时条切为**琥珀金 `0.2x` 慢放**。 |
 | **双模型池配额与配速刻度** | 同时追踪 **Gemini** 与 **Claude / GPT** 的 `5h` 与 `周` 额度；进度条内置 `1.5×9px` 时间配速刻度线，一眼判断消耗速度是否超前。 |
@@ -301,8 +302,18 @@ GravityHUD 从不修改 Antigravity 本体或系统注册表。右键胶囊取�
 
 ## 版本演进
 
+<details open>
+<summary><b>v1.3.0 — 8 套工作模式外观（含成本温度自适应 / 曲速引擎）、默认面板额度气压计与运行秒表修复（当前版本）</b></summary>
+
+- 新增 **8 套工作模式皮肤**（右键 `工作模式外观 ▸` 支持运行态 `0ms` 实时预览、6 语言本地化，配置保存于 `workTheme`）：
+  - **2 套智能动态主题**：**成本温度自适应**（`<$0.15` 北极极光 → `$0.15–$0.70` Ultra 紫光 → `≥$0.70` 熔岩超频）与 **曲速引擎**（每逢 Token 步进脉冲星尘拉长并 3.2x 加速疾驰）。
+  - **6 套经典皮肤**：**Ultra 紫光星尘**、**北极极光**、**极简液态玻璃**、**赛博示波器**、**熔岩超频**、**深海声呐**。
+- 新增 **默认面板 · 额度气压计**（右键可自由开关，配置 `quotaPressure`）：在默认待机态按 5h 剩余额度柔和呈现纯净 / 暖琥珀（`20%–50%`）/ 绯红（`≤20%`）微光边框与阴影。
+- 修复运行态实时 `MM:SS` 秒表因 `[Math]::Floor` 返回 `[double]` 导致 `{0:D2}` 格式化失败的问题，并补齐进入运行态首帧即时初始化。
+</details>
+
 <details>
-<summary><b>v1.2 — Ultra 紫光星尘运行态、双波形引擎与微反弹交互（当前版本）</b></summary>
+<summary><b>v1.2.0 — Ultra 紫光星尘运行态、双波形引擎与微反弹交互</b></summary>
 
 - 新增 **Codex Ultra 风格紫光星尘** 运行态背景、顶部 `1px` 镜面高光与 18 颗左右羽化微拖尾星尘粒子。
 - 新增 **20fps 可点击双波形**（累计爬升 ↔ QRS 心电脉冲）、平滑数字跳动与左上角模式切换角标。

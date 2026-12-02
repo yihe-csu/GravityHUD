@@ -9,12 +9,12 @@ Live `5h` / `Weekly` quota tracking, **Codex Ultra-inspired Violet Stardust Live
 
 **English** | [简体中文](README_ZH.md)
 
-![Version](https://img.shields.io/badge/Version-v1.2-6366F1?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.3.0-6366F1?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=flat-square&logo=windows)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B%20WPF-5391FE?style=flat-square&logo=powershell)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-10B981?style=flat-square)
-![Live Run HUD](https://img.shields.io/badge/Live%20Run-Ultra%20Stardust%20%2B%20ECG-8B5CF6?style=flat-square)
+![Live Run HUD](https://img.shields.io/badge/Live%20Run-8%20Skins%20%2B%20ECG-8B5CF6?style=flat-square)
 ![i18n](https://img.shields.io/badge/Locales-6%20Languages%20%26%20Currencies-0EA5E9?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)
 
@@ -43,12 +43,13 @@ Live `5h` / `Weekly` quota tracking, **Codex Ultra-inspired Violet Stardust Live
 
 ## Core Capabilities
 
-During long agentic coding sessions in **Google Antigravity**, `5h` rolling quotas, `Weekly` pools, and live turn burn rates are easy to lose sight of until you hit a rate limit. **GravityHUD** (`v1.2`) docks a native WPF glass pill directly onto Antigravity's title bar — with **zero app patching, zero CDP debugging ports, zero DOM injection, zero external plugins, and zero build step**.
+During long agentic coding sessions in **Google Antigravity**, `5h` rolling quotas, `Weekly` pools, and live turn burn rates are easy to lose sight of until you hit a rate limit. **GravityHUD** (`v1.3.0`) docks a native WPF glass pill directly onto Antigravity's title bar — with **zero app patching, zero CDP debugging ports, zero DOM injection, zero external plugins, and zero build step**.
 
 | Capability | What It Does |
 | :--- | :--- |
 | **Zero-Injection Native Docking** | Attaches to Antigravity's title bar via pure Win32 window ownership (`GWL_HWNDPARENT` + `WS_EX_NOACTIVATE`). Never patches app binaries, never opens CDP ports, never touches `state.vscdb`, and never steals focus. |
-| **Ultra Stardust Live Run Mode** | Automatically morphs into a violet glass pill with `1px` specular top highlight and 18 parallax drifting stardust micro-streaks while a turn is running, with smooth count-up token & spend tweening. |
+| **8 Live Run Mode Skins (6 Classic + 2 Reactive)** | Switch `0ms` live across **Ultra Stardust**, **Aurora Borealis**, **Liquid Glass**, **Cyber Oscilloscope**, **Solar Flare**, **Deep Ocean Pulse**, plus two data-driven reactive skins: **Adaptive Heat** (auto-warms Aurora → Ultra → Solar as turn spend rises) and **Warp Velocity** (stretches & accelerates star streaks on real token spikes). |
+| **Default Panel Quota Pressure Glow** | Optional ambient pressure feedback on the idle pill: pristine glass (`>50%`), subtle warm amber glow (`20%–50%`), and refined crimson rim (`≤20%`) for instant peripheral quota awareness. |
 | **Dual Clickable 20fps Waveform** | Click the live waveform anytime to switch between **Cumulative Climb** (total turn ramp) and **QRS ECG Pulse** (real-time step spikes) with instant corner mode feedback. |
 | **Auto-Peek Settlement Receipt** | Multi-step turns (`≥ 2` steps) pop a translucent `5s` settlement receipt (`BackEase` spring physics) with frozen waveform replay, peak step tokens, cache hit savings, and an **amber-gold `0.2x` hover slow-mo countdown bar**. |
 | **Dual-Pool Quota & Pace Ticks** | Tracks both **Gemini** and **Claude / GPT** `5h` & `Weekly` pools with `1.5×9px` time-pacing markers — instantly showing whether you are burning ahead of the reset window. |
@@ -303,8 +304,18 @@ GravityHUD never patches Antigravity or modifies the Windows Registry. Simply ri
 
 ## Changelog
 
+<details open>
+<summary><b>v1.3.0 — 8 Live Run Skins, Adaptive Heat / Warp Velocity, Quota Pressure Glow & Live Stopwatch Fix (Current)</b></summary>
+
+- Added **8 switchable Run Mode Skins** (`Right-Click → Run Mode Skin`, `0ms` live preview, 6-language i18n, saved in `overlay-config.json` as `workTheme`):
+  - **2 Reactive Skins**: **Adaptive Heat** (`<$0.15` Aurora → `$0.15–$0.70` Ultra → `≥$0.70` Solar Flare) and **Warp Velocity** (star streaks stretch & accelerate `3.2x` on every token burst).
+  - **6 Classic Skins**: **Ultra Stardust**, **Aurora Borealis**, **Liquid Glass**, **Cyber Oscilloscope (Matrix)**, **Solar Flare**, and **Deep Ocean Pulse**.
+- Added **Default Panel Quota Pressure Glow** (`quotaPressure`, toggleable in ContextMenu): subtle amber (`20%–50%`) and crimson (`≤20%`) rim & shadow cues on the idle pill based on `5h` remaining quota.
+- Fixed live `MM:SS` stopwatch rendering during `running` mode (`[int]` cast on `[Math]::Floor` for `{0:D2}` formatting + immediate first-frame timer initialization).
+</details>
+
 <details>
-<summary><b>v1.2 — Ultra Stardust Live Run Mode, Dual Waveform & Spring Physics (Current)</b></summary>
+<summary><b>v1.2.0 — Ultra Stardust Live Run Mode, Dual Waveform & Spring Physics</b></summary>
 
 - Added **Codex Ultra-inspired Violet Stardust** running background with `1px` top specular rim and 18 parallax drifting micro-streak particles with horizontal edge-fade masks.
 - Added clickable **20fps Dual Waveform** (`Cumulative Climb` ↔ `QRS ECG Pulse`) with smooth count-up token/spend tweening and corner mode-switch toast.
