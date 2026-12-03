@@ -13,6 +13,8 @@ const lastStatePath = join(here, 'last-state.json');
 const configPath = join(here, 'overlay-config.json');
 
 const WEEKLY_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+const WEEKLY_BINDING_TTL_MS = 5 * 60 * 1000; // 5 minutes when weekly quota is binding (< 5h quota)
+const FIVE_HOUR_GUARD_MS = 5.5 * 60 * 60 * 1000;
 const forceWeekly = process.argv.includes('--force') || process.argv.includes('--force-weekly');
 
 function loadJson(p, fallback) {
@@ -353,21 +355,30 @@ function findAgyExe() {
 
 function fetchAgyUsage(nowMs) {
   const exe = findAgyExe();
-  const cfg = loadJson(configPath, {});
-  const proxyUrl = process.env.AG_PULSE_PROXY || process.env.HTTPS_PROXY || process.env.HTTP_PROXY || cfg.proxy || '';
-  const env = { ...process.env };
-  if (proxyUrl) {
-    env.HTTP_PROXY = process.env.HTTP_PROXY || proxyUrl;
-    env.HTTPS_PROXY = process.env.HTTPS_PROXY || proxyUrl;
-    env.NO_PROXY = process.env.NO_PROXY || 'localhost,127.0.0.1,::1';
+  const env = {
+    ...process.env,
+    HTTP_PROXY: process.env.HTTP_PROXY || 'http://127.0.0.1:7897',
+    HTTPS_PROXY: process.env.HTTPS_PROXY || 'http://127.0.0.1:7897',
+    NO_PROXY: process.env.NO_PROXY || 'localhost,127.0.0.1,::1',
+  };
+  let stdout = '';
+  try {
+    stdout = execFileSync(exe, ['usage'], {
+      encoding: 'utf8',
+      timeout: 20000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env,
+    });
+  } catch {
+    stdout = execFileSync(exe, ['-p', '/usage', '--print-timeout', '45s'], {
+      encoding: 'utf8',
+      timeout: 50000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env,
+    });
   }
-  const stdout = execFileSync(exe, ['-p', '/usage', '--print-timeout', '45s'], {
-    encoding: 'utf8',
-    timeout: 50000,
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env,
-  });
 
   const groups = new Map();
   for (const rawLine of stdout.split(/\r?\n/)) {
@@ -436,7 +447,14 @@ function discoverLocalLsEndpoint() {
   return null;
 }
 
-// Built-in zero-dependency local Language Server RPC for live 5h quota (no external plugin required!)
+function isFiveHourWindow(resetIso, nowMs) {
+  if (!resetIso) return true;
+  const ms = Date.parse(resetIso);
+  if (!Number.isFinite(ms) || ms <= 0) return true;
+  return (ms - nowMs) <= FIVE_HOUR_GUARD_MS;
+}
+
+// Built-in zero-dependency local Language Server RPC for live binding quota (5h normally, or weekly when weekly < 5h)
 async function fetchLocalLsFiveHour(nowMs) {
   const ep = discoverLocalLsEndpoint();
   if (!ep) return null;
@@ -469,26 +487,22 @@ async function fetchLocalLsFiveHour(nowMs) {
   const gemini = models.find((m) => /gemini/i.test(m.label));
   const claudeGpt = models.find((m) => /claude|gpt/i.test(m.label));
   const map = new Map();
-  if (gemini) {
-    map.set('Gemini Models', {
-      label: '5h',
-      name: 'Gemini Models',
-      pct: Math.round(gemini.remaining * 100),
-      resetTime: gemini.resetTime || null,
-      reset: fmtCountdown(gemini.resetTime, nowMs),
-      timeRemainPct: calcTimeRemainPct(gemini.resetTime, FIVE_HOUR_MS, nowMs),
-    });
-  }
-  if (claudeGpt) {
-    map.set('Claude and GPT models', {
-      label: '5h',
-      name: 'Claude and GPT models',
-      pct: Math.round(claudeGpt.remaining * 100),
-      resetTime: claudeGpt.resetTime || null,
-      reset: fmtCountdown(claudeGpt.resetTime, nowMs),
-      timeRemainPct: calcTimeRemainPct(claudeGpt.resetTime, FIVE_HOUR_MS, nowMs),
-    });
-  }
+  const packEntry = (groupName, m) => {
+    const is5h = isFiveHourWindow(m.resetTime, nowMs);
+    return {
+      kind: is5h ? 'fiveHour' : 'weekly',
+      item: {
+        label: is5h ? '5h' : '周',
+        name: groupName,
+        pct: Math.round(m.remaining * 100),
+        resetTime: m.resetTime || null,
+        reset: fmtCountdown(m.resetTime, nowMs),
+        timeRemainPct: calcTimeRemainPct(m.resetTime, is5h ? FIVE_HOUR_MS : WEEKLY_MS, nowMs),
+      },
+    };
+  };
+  if (gemini) map.set('Gemini Models', packEntry('Gemini Models', gemini));
+  if (claudeGpt) map.set('Claude and GPT models', packEntry('Claude and GPT models', claudeGpt));
   return map;
 }
 
@@ -523,10 +537,23 @@ async function main() {
   const prevState = loadJson(lastStatePath, null);
   let err = null;
 
-  // 1) Decide whether to invoke agy.exe for Weekly quota (only on first run, every 2h, or --force-weekly)
+  // 1) Probe local Language Server first (~5ms) to detect whether GetUserStatus is returning 5h or weekly (binding) quota
+  let pulseMap = null;
+  try {
+    pulseMap = await fetchLocalLsFiveHour(nowMs);
+  } catch (e) {
+    if (!err) err = String(e?.message || e);
+  }
+  const anyWeeklyBinding = Boolean(pulseMap && [...pulseMap.values()].some((v) => v.kind === 'weekly'));
+
+  // 2) Decide whether to invoke agy.exe for full dual-window (5h + Weekly) quota
   const prevWeeklyAt = typeof prevState?.weeklyFetchedAt === 'number' ? prevState.weeklyFetchedAt : 0;
   const hasPrevWeekly = Array.isArray(prevState?.usageGroups) && prevState.usageGroups.some((g) => g?.weekly?.pct != null);
-  const needAgy = forceWeekly || !hasPrevWeekly || (nowMs - prevWeeklyAt >= WEEKLY_TTL_MS);
+  const prevFiveHourCorrupted =
+    Array.isArray(prevState?.usageGroups) &&
+    prevState.usageGroups.some((g) => g?.fiveHour?.resetTime && !isFiveHourWindow(g.fiveHour.resetTime, nowMs));
+  const effectiveTtl = anyWeeklyBinding ? WEEKLY_BINDING_TTL_MS : WEEKLY_TTL_MS;
+  const needAgy = forceWeekly || !hasPrevWeekly || prevFiveHourCorrupted || (nowMs - prevWeeklyAt >= effectiveTtl);
 
   let usageGroups = [];
   let weeklyFetchedAt = prevWeeklyAt;
@@ -565,22 +592,23 @@ async function main() {
     }));
   }
 
-  // 2) Always refresh 5h quota cleanly via built-in local Language Server RPC (zero plugin dependency, zero flash!)
-  try {
-    const pulseMap = await fetchLocalLsFiveHour(nowMs);
-    if (pulseMap && pulseMap.size > 0) {
-      for (const [groupName, fh] of pulseMap.entries()) {
-        let g = usageGroups.find((x) => x.name === groupName);
-        if (!g) {
-          g = { name: groupName, fiveHour: fh, weekly: null };
-          usageGroups.push(g);
-        } else {
-          g.fiveHour = fh;
-        }
+  // 3) Merge live local Language Server quota into the matching window (5h if <=5.5h, weekly if >5.5h)
+  if (pulseMap && pulseMap.size > 0) {
+    for (const [groupName, entry] of pulseMap.entries()) {
+      let g = usageGroups.find((x) => x.name === groupName);
+      if (!g) {
+        g = {
+          name: groupName,
+          fiveHour: entry.kind === 'fiveHour' ? entry.item : null,
+          weekly: entry.kind === 'weekly' ? entry.item : null,
+        };
+        usageGroups.push(g);
+      } else if (entry.kind === 'fiveHour') {
+        g.fiveHour = entry.item;
+      } else {
+        g.weekly = entry.item;
       }
     }
-  } catch (e) {
-    if (!err) err = String(e?.message || e);
   }
 
   // 3) Check live runState of the most recent conversation for Work Mode (Dynamic Island)
